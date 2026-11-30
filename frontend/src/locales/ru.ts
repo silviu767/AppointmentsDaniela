@@ -48,7 +48,7 @@ export const ru = {
     manicure: 'Маникюр',
     pedicure: 'Педикюр',
     extension: 'Наращивание',
-    maintenance: 'Коррекция',
+    rebalance: 'Коррекция',
     semipermanent: 'Гель-лак',
     package: 'Комплекс',
   },

@@ -481,3 +481,19 @@
   padding: 24px;
   font-style: italic;
 }
+
+html, body, #root {
+  min-height: 100%;
+}
+
+.booking-page {
+  min-height: 100vh ;
+  min-height: 100dvh ;
+  display: flex ;
+  flex-direction: column;
+}
+
+.booking-page > main {
+  flex: 1 0 auto;
+  width: 100%;
+}

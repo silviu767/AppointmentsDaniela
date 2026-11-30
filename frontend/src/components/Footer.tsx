@@ -51,7 +51,7 @@ export function Footer({ minimal = false }: { minimal?: boolean }) {
           <p>{t.footer.brandDesc}</p>
           <div className="footer-social">
             <a
-              href="https://www.instagram.com/nailsnice060?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw=="
+              href="https://www.instagram.com/daniela_nailsnice060?utm_source=ig_web_button_share_sheet&avpt=ZDNlZDc0MzIxNw=="
               aria-label="Instagram"
               target="_blank"
               rel="noopener noreferrer"
@@ -63,7 +63,7 @@ export function Footer({ minimal = false }: { minimal?: boolean }) {
               </svg>
             </a>
             <a
-              href="https://www.facebook.com/share/1AJrKdV7f8/?mibextid=wwXIfr"
+              href="https://www.facebook.com/profile.php?id=61559290232857"
               aria-label="Facebook"
               target="_blank"
               rel="noopener noreferrer"
@@ -93,7 +93,7 @@ export function Footer({ minimal = false }: { minimal?: boolean }) {
           <div className="footer-col">
             <h5>{t.footer.schedule}</h5>
             <p>{t.footer.monSat}</p>
-            <p>09:00 — 19:00</p>
+            <p>09:00 — 17:00</p>
             <p>{t.footer.sunClosed}</p>
           </div>
 

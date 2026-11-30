@@ -1,3 +1,4 @@
+import heroImg from '../assets/heroimage.png'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Header } from '../components/Header'
@@ -5,7 +6,7 @@ import { Footer } from '../components/Footer'
 import { getServices, getPhotos, getApprovedReviews, resolveImageUrl } from '../api/client'
 import {
   useLanguage,
-  translateServiceName,
+  translateServiceName, 
   translateServiceDesc,
   translateCategory,
 } from '../context/LanguageContext'
@@ -105,24 +106,22 @@ export function HomePage() {
             </a>
           </div>
         </div>
-
         <div className="hero-right">
-          <div className="hero-img-frame">
-            <div className="frame-accent top-left"></div>
-            <div className="frame-accent bottom-right"></div>
-            <div className="hero-img-inner">
-              <div className="hero-img-placeholder">
-                <div className="nail-art">
-                  <div className="nail n1"></div>
-                  <div className="nail n2"></div>
-                  <div className="nail n3"></div>
-                  <div className="nail n4"></div>
-                  <div className="nail n5"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+  <div className="hero-img-frame">
+    <div className="frame-accent top-left"></div>
+    <div className="frame-accent bottom-right"></div>
+    <div className="hero-img-inner">
+      <img
+        src={heroImg}
+        alt="Manichiură Daniela's Nails"
+        width={440}
+        height={550}
+        fetchPriority="high"
+      />
+    </div>
+  </div>
+</div>
+
       </section>
 
       {/* MARQUEE CU SERVICIILE DIN BAZA DE DATE */}
@@ -159,7 +158,6 @@ export function HomePage() {
                 return (
                   <div key={svc.service_id} className="svc-card">
                     <div className="svc-top">
-                      <div className="svc-category">{translateCategory(svc.name, idx, lang)}</div>
                       <div className="svc-price-tag">{formatPrice(svc.price)}</div>
                     </div>
                     <h3>{translatedName}</h3>

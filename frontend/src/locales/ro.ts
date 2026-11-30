@@ -48,7 +48,7 @@ export const ro = {
     manicure: 'Manichiură',
     pedicure: 'Pedichiură',
     extension: 'Alungire',
-    maintenance: 'Întreținere',
+    maintenance: 'Corecție',
     semipermanent: 'Semipermanent',
     package: 'Pachet',
   },

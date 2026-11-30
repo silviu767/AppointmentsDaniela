@@ -48,9 +48,10 @@ export const en = {
     manicure: 'Manicure',
     pedicure: 'Pedicure',
     extension: 'Extension',
-    maintenance: 'Refill / Maintenance',
+    rebalance: 'Refill / Maintenance',
     semipermanent: 'Gel Polish',
     package: 'Package',
+
   },
   footer: {
     brandDesc: 'Precision manicure and professional products in Nice, France.',

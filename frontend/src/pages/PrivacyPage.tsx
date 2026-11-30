@@ -32,7 +32,7 @@ export function PrivacyPage() {
             <strong>{p.dpoLabel}</strong> Daniela Stavinschi
             <br />
             <strong>Email:</strong>{' '}
-            <a href="mailto:tatarusilviu44@gmail.com">tatarusilviu44@gmail.com</a>
+            <a href="mailto:stavinshidaniela@gmail.com">stavinshidaniela@gmail.com</a>
           </div>
 
           <h2>{p.s2Title}</h2>
@@ -82,7 +82,7 @@ export function PrivacyPage() {
           <p>{p.s9Intro}</p>
           <div className="privacy-contact-box">
             <strong>Daniela Stavinschi — Daniela's Nails</strong>
-            <a href="mailto:tatarusilviu44@gmail.com">tatarusilviu44@gmail.com</a>
+            <a href="mailto:tatarusilviu44@gmail.com">stavinshidaniela@gmail.com</a>
           </div>
         </div>
 
