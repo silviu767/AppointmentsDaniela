@@ -2,6 +2,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import {
   type Lang,
+  type Translation,
   LOCALE_MAP,
   translations,
   translateServiceName,
@@ -21,7 +22,7 @@ export {
 interface LanguageContextType {
   lang: Lang
   setLang: (l: Lang) => void
-  t: (typeof translations)['ro']
+  t: Translation
   locale: string
 }
 

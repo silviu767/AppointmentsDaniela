@@ -8,7 +8,6 @@ import {
   useLanguage,
   translateServiceName, 
   translateServiceDesc,
-  translateCategory,
 } from '../context/LanguageContext'
 import type { Service, Photo, Review } from '../types'
 
@@ -152,7 +151,7 @@ export function HomePage() {
             <p className="loading-text">{t.home.noServices}</p>
           ) : (
             <div className="services-layout">
-              {services.map((svc, idx) => {
+              {services.map((svc) => {
                 const translatedName = translateServiceName(svc.name, lang)
                 const translatedDesc = translateServiceDesc(svc.description, lang)
                 return (
