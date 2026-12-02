@@ -51,7 +51,6 @@ export const fr = {
     maintenance: 'Remplissage',
     semipermanent: 'Semi-permanent',
     package: 'Forfait',
-    rebalance: 'Le remplissage'
   },
   footer: {
     brandDesc: 'Manucure soignée et produits professionnels à Nice, France.',

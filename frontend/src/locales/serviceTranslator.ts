@@ -12,12 +12,14 @@ export const LOCALE_MAP: Record<Lang, string> = {
   ru: 'ru-RU',
 }
 
+export type Translation = typeof ro
+
 export const translations = {
   ro,
   fr,
   en,
   ru,
-}
+} satisfies Record<Lang, Translation>
 
 function normalizeRo(str: string): string {
   return str

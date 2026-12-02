@@ -4,7 +4,6 @@ from sqlalchemy.sql import func
 from backend.database import Base
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from backend.models.users import User  
-from backend.models.photos import Photo  
 from backend.models.reviews import Review  
 
 class Appointment(Base):
@@ -22,7 +21,7 @@ class Appointment(Base):
 
     user = relationship("User", lazy="joined")
     review = relationship("Review", uselist=False, viewonly=True, lazy="joined")
-    photos = relationship("Photo", viewonly=True, lazy="selectin")
+    
 
     @property
     def has_review(self) -> bool:
