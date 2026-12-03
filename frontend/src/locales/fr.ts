@@ -48,7 +48,7 @@ export const fr = {
     manicure: 'Manucure',
     pedicure: 'Pédicure',
     extension: 'Pose / Rallongement',
-    maintenance: 'Remplissage',
+    maintenance: 'Correction',
     semipermanent: 'Semi-permanent',
     package: 'Forfait',
   },

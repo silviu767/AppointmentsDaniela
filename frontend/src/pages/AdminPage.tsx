@@ -138,17 +138,6 @@ export function AdminPage() {
     }
   }
 
-  const handleUploadWorkPhoto = async (appointmentId: number, file: File) => {
-    if (!token) return
-    try {
-      await adminUploadPhoto(token, file, 'work', appointmentId)
-      showToastMsg('Poza lucrării a fost atașată programării!', 'green')
-      loadAllAdminData()
-    } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la încărcarea pozei', 'red')
-    }
-  }
-
   const handleSaveService = async (
     editingId: number | null,
     payload: {
@@ -235,7 +224,7 @@ export function AdminPage() {
   const handleUploadGalleryPhoto = async (file: File) => {
     if (!token) return
     try {
-      await adminUploadPhoto(token, file, 'gallery')
+      await adminUploadPhoto(token, file)
       showToastMsg('Fotografie adăugată în galerie!', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
@@ -360,8 +349,6 @@ export function AdminPage() {
             setAppFilter={setAppFilter}
             onOpenNewAppModal={() => setShowNewAppModal(true)}
             onStatusChange={handleStatusChange}
-            onUploadWorkPhoto={handleUploadWorkPhoto}
-            onDeletePhoto={handleDeletePhoto}
           />
         )}
 
@@ -393,7 +380,11 @@ export function AdminPage() {
         )}
 
         {activeTab === 'reviews' && (
-          <ReviewsTab reviews={reviews} onUpdateStatus={handleReviewStatus} />
+          <ReviewsTab
+            reviews={reviews}
+            token={token}
+            onUpdateStatus={handleReviewStatus}
+          />
         )}
       </div>
 

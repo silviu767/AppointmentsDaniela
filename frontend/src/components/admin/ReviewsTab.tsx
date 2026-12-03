@@ -1,12 +1,73 @@
-import type { Review } from '../../types'
-import { resolveImageUrl } from '../../api/client'
+import { useEffect, useState } from 'react'
+import type { Photo, Review } from '../../types'
+import { fetchProtectedPhotoUrl, resolveImageUrl } from '../../api/client'
 
 interface ReviewsTabProps {
   reviews: Review[]
+  token: string | null
   onUpdateStatus: (reviewId: number, status: 'approved' | 'rejected') => void
 }
 
-export function ReviewsTab({ reviews, onUpdateStatus }: ReviewsTabProps) {
+function ReviewPhoto({
+  photo,
+  token,
+  approved,
+}: {
+  photo: Photo
+  token: string | null
+  approved: boolean
+}) {
+  const [protectedUrl, setProtectedUrl] = useState('')
+
+  useEffect(() => {
+    if (approved) return
+
+    let objectUrl: string | null = null
+    let cancelled = false
+
+    fetchProtectedPhotoUrl(token ?? '', photo.image_url)
+      .then((url) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url)
+          return
+        }
+        objectUrl = url
+        setProtectedUrl(url)
+      })
+      .catch(() => {
+        if (!cancelled) setProtectedUrl('')
+      })
+
+    return () => {
+      cancelled = true
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }
+  }, [approved, photo.image_url, token])
+
+  const src = approved ? resolveImageUrl(photo.image_url) : protectedUrl
+
+  if (!src) return null
+
+  return (
+    <a href={src} target="_blank" rel="noopener noreferrer">
+      <img
+        src={src}
+        alt="Recenzie"
+        style={{
+          width: '60px',
+          height: '60px',
+          objectFit: 'cover',
+          borderRadius: '8px',
+          border: '1px solid var(--border)',
+        }}
+      />
+    </a>
+  )
+}
+
+export function ReviewsTab({ reviews, token, onUpdateStatus }: ReviewsTabProps) {
   return (
     <div>
       <h2
@@ -55,28 +116,13 @@ export function ReviewsTab({ reviews, onUpdateStatus }: ReviewsTabProps) {
                 <p style={{ fontSize: '14px', color: 'var(--text-mid)', marginTop: '4px' }}>
                   "{rev.comment || 'Fără comentariu text'}"
                 </p>
-                {rev.photos && rev.photos.length > 0 && (
+                {rev.photo && (
                   <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
-                    {rev.photos.map((p) => (
-                      <a
-                        key={p.photo_id}
-                        href={resolveImageUrl(p.image_url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <img
-                          src={resolveImageUrl(p.image_url)}
-                          alt="Recenzie"
-                          style={{
-                            width: '60px',
-                            height: '60px',
-                            objectFit: 'cover',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border)',
-                          }}
-                        />
-                      </a>
-                    ))}
+                    <ReviewPhoto
+                      photo={rev.photo}
+                      token={token}
+                      approved={rev.status === 'approved'}
+                    />
                   </div>
                 )}
               </div>

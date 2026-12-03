@@ -16,9 +16,10 @@ from fastapi.staticfiles import StaticFiles
 
 
 app = FastAPI(title = "Programari Salon Daniela")
-os.makedirs("uploads", exist_ok= True)
-app.mount("/uploads", StaticFiles(directory="uploads"),
-          name="uploads")
+os.makedirs("uploads/public", exist_ok=True)
+os.makedirs("uploads/private", exist_ok=True)
+app.mount("/media/public", StaticFiles(directory="uploads/public"),
+          name="public_media")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(CORSMiddleware, allow_origins=[FRONTEND_URL], allow_credentials=True,

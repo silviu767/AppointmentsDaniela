@@ -15,6 +15,7 @@ ph = PasswordHasher()
 
 ALGORITHM = "HS256"
 security = HTTPBearer()
+optional_security = HTTPBearer(auto_error=False)
 
 def register_user(db: Session, user_data: UserCreate):
     existing_user = user_repository.get_user_by_email(db, user_data.email)
@@ -80,3 +81,27 @@ def get_current_admin(current_user: User = Depends(get_current_user)):
         raise HTTPException(status_code=403,
                             detail="Acces interzis!")
     return current_user
+
+
+def get_optional_current_user(
+        credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
+        db: Session = Depends(get_db)) -> User | None:
+    if credentials is None:
+        return None
+
+    token = credentials.credentials
+
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = int(payload.get("sub"))
+    except (jwt.PyJWTError, TypeError, ValueError):
+        raise HTTPException(status_code=401,
+                            detail="Token invalid sau expirat")
+
+    user = user_repository.get_user_by_id(db, user_id)
+
+    if user is None:
+        raise HTTPException(status_code=401,
+                            detail="Utilizatorul nu a fost gasit")
+
+    return user
