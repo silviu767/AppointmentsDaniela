@@ -1,40 +1,121 @@
 import os
 import uuid
+
 import boto3
-from fastapi import UploadFile, HTTPException
-from backend.config.config import S3_ACCESS_KEY_ID, S3_BUCKET_NAME, S3_ENDPOINT_URL, S3_SECRET_ACCESS_KEY, CDN_BASE_URL, STORAGE_BACKEND
+from fastapi import HTTPException, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 
-def upload_photo_file(file: UploadFile) -> str:
-    if file.content_type not in ["image/jpeg", "image/png", "image/webp"]:
-        raise HTTPException(status_code=400, 
-                            detail="Format invalid. Sunt permise doar imagini JPEG, PNG, sau WEBP")
+from backend.config.config import (
+    CDN_BASE_URL,
+    S3_ACCESS_KEY_ID,
+    S3_BUCKET_NAME,
+    S3_ENDPOINT_URL,
+    S3_SECRET_ACCESS_KEY,
+    STORAGE_BACKEND,
+)
 
-    ext = file.content_type.split("/")[1]
+ALLOWED_CONTENT_TYPES = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+}
+
+MAX_FILE_SIZE = 5 * 1024 * 1024
+
+
+def _validate_and_read(file: UploadFile) -> tuple[bytes, str]:
+    if file.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(status_code=415, detail="Tip de fisier invalid")
+
+    content = file.file.read(MAX_FILE_SIZE + 1)
+
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="Fisier prea mare")
+
+    ext = ALLOWED_CONTENT_TYPES[file.content_type]
     filename = f"{uuid.uuid4()}.{ext}"
-    content = file.file.read()
-    if len(content) > 5 * 1024 * 1024 : 
-        raise HTTPException(status_code=400,
-                            detail="Fisierul este prea mare")
+
+    return content, filename
+
+
+def _s3_client():
+    return boto3.client(
+        "s3",
+        endpoint_url=S3_ENDPOINT_URL,
+        aws_access_key_id=S3_ACCESS_KEY_ID,
+        aws_secret_access_key=S3_SECRET_ACCESS_KEY,
+    )
+
+
+def upload_public_photo(file: UploadFile) -> dict:
+    content, filename = _validate_and_read(file)
+    key = f"public/{filename}"
 
     if STORAGE_BACKEND == "local":
-        os.makedirs("uploads", exist_ok=True)
-        with open(f"uploads/{filename}", "wb") as buffer:
+        os.makedirs("uploads/public", exist_ok=True)
+        with open(f"uploads/public/{filename}", "wb") as buffer:
             buffer.write(content)
-        return  f"/uploads/{filename}"
+        return {
+            "key": key,
+            "url": f"/media/public/{filename}",
+        }
 
-    s3_client = boto3.client("s3", endpoint_url = S3_ENDPOINT_URL,aws_access_key_id = S3_ACCESS_KEY_ID, aws_secret_access_key =S3_SECRET_ACCESS_KEY)
-    file.file.seek(0)
-    s3_client.upload_fileobj(file.file, S3_BUCKET_NAME, filename, ExtraArgs = {"ContentType": file.content_type})
+    _s3_client().put_object(
+        Bucket=S3_BUCKET_NAME,
+        Key=key,
+        Body=content,
+        ContentType=file.content_type,
+    )
 
-    return f"{CDN_BASE_URL}/{filename}"
+    return {
+        "key": key,
+        "url": f"{CDN_BASE_URL}/{key}",
+    }
 
-def delete_photo_file(image_url: str):
-    filename = image_url.split("/")[-1]
+
+def upload_private_photo(file: UploadFile) -> str:
+    content, filename = _validate_and_read(file)
+    key = f"private/{filename}"
+
     if STORAGE_BACKEND == "local":
-        if os.path.exists(f"uploads/{filename}"):
-            os.remove(f"uploads/{filename}")
-        return 
-        
-    s3_client = boto3.client("s3", endpoint_url = S3_ENDPOINT_URL,aws_access_key_id = S3_ACCESS_KEY_ID, aws_secret_access_key =S3_SECRET_ACCESS_KEY)
-    s3_client.delete_object(Bucket= S3_BUCKET_NAME, Key = filename)
-        
+        os.makedirs("uploads/private", exist_ok=True)
+        with open(f"uploads/private/{filename}", "wb") as buffer:
+            buffer.write(content)
+        return key
+
+    _s3_client().put_object(
+        Bucket=S3_BUCKET_NAME,
+        Key=key,
+        Body=content,
+        ContentType=file.content_type,
+    )
+
+    return key
+
+
+def delete_stored_photo(storage_key: str):
+    if STORAGE_BACKEND == "local":
+        path = os.path.join("uploads", storage_key)
+        if os.path.exists(path):
+            os.remove(path)
+        return
+
+    _s3_client().delete_object(Bucket=S3_BUCKET_NAME, Key=storage_key)
+
+
+def build_private_photo_response(storage_key: str):
+    if STORAGE_BACKEND == "local":
+        path = os.path.join("uploads", storage_key)
+        if not os.path.exists(path):
+            raise HTTPException(
+                status_code=404,
+                detail="Fotografia nu a fost gasita",
+            )
+        return FileResponse(path)
+
+    obj = _s3_client().get_object(Bucket=S3_BUCKET_NAME, Key=storage_key)
+
+    return StreamingResponse(
+        obj["Body"],
+        media_type=obj.get("ContentType", "image/jpeg"),
+    )

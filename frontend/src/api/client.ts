@@ -20,6 +20,22 @@ export function resolveImageUrl(url: string | null | undefined): string {
   return `${BACKEND_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`
 }
 
+export async function fetchProtectedPhotoUrl(
+  token: string,
+  imageUrl: string
+): Promise<string> {
+  const res = await fetch(resolveImageUrl(imageUrl), {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+
+  if (!res.ok) {
+    throw new Error('Nu am putut încărca fotografia protejată')
+  }
+
+  const blob = await res.blob()
+  return URL.createObjectURL(blob)
+}
+
 async function handleResponse<T>(response: Response, fallbackMsg: string): Promise<T> {
   if (!response.ok) {
     let detail = fallbackMsg
@@ -132,41 +148,27 @@ export async function cancelMyAppointment(token: string, appointmentId: number):
   return handleResponse<Appointment>(res, 'Nu am putut anula programarea')
 }
 
-export async function getAppointmentPhotos(token: string, appointmentId: number): Promise<Photo[]> {
-  const res = await fetch(`${API_BASE_URL}/appointments/${appointmentId}/photos`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  return handleResponse<Photo[]>(res, 'Nu am putut încărca pozele programării')
-}
-
-export async function uploadClientAppointmentPhoto(
-  token: string,
-  appointmentId: number,
-  file: File
-): Promise<Photo> {
-  const formData = new FormData()
-  formData.append('file', file)
-  const res = await fetch(`${API_BASE_URL}/appointments/${appointmentId}/photos`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: formData,
-  })
-  return handleResponse<Photo>(res, 'Nu am putut încărca poza')
-}
-
 export async function createReview(
   token: string,
   appointment_id: number,
   rating: number,
-  comment?: string
+  comment?: string,
+  photo?: File | null
 ): Promise<Review> {
+  const formData = new FormData()
+  formData.append('appointment_id', String(appointment_id))
+  formData.append('rating', String(rating))
+  if (comment) {
+    formData.append('comment', comment)
+  }
+  if (photo) {
+    formData.append('photo', photo)
+  }
+
   const res = await fetch(`${API_BASE_URL}/reviews`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ appointment_id, rating, comment: comment || null }),
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
   })
   return handleResponse<Review>(res, 'Nu am putut trimite recenzia')
 }
@@ -333,16 +335,10 @@ export async function adminDeleteBlockedPeriod(token: string, periodId: number):
 
 export async function adminUploadPhoto(
   token: string,
-  file: File,
-  kind: 'gallery' | 'work',
-  appointmentId?: number | null
+  file: File
 ): Promise<Photo> {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('kind', kind)
-  if (appointmentId !== undefined && appointmentId !== null) {
-    formData.append('appointment_id', String(appointmentId))
-  }
   const res = await fetch(`${API_BASE_URL}/admin/photos`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },

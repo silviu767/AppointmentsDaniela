@@ -1,11 +1,9 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, UploadFile, File
+from fastapi import APIRouter, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.schemas.appointments import AppointmentCreate, AppointmentOut
 from backend.services import appointments as appointments_service
 from backend.services import users as user_service
-from backend.schemas.photos import PhotoOut
-from backend.services import photos as photos_service
 from backend.services.email import send_appointment_received_email, send_admin_new_appointment_email, send_admin_appointment_cancelled_by_client_email
 from backend.repositories import users as users_repository
 
@@ -50,20 +48,3 @@ def cancel_appointment(background_task: BackgroundTasks, appointment_id: int,
         background_task.add_task(send_admin_appointment_cancelled_by_client_email, admin.email, current_user.first_name, str(cancelled.starts_at))
 
     return cancelled
-
-@router.get("/{appointment_id}/photos",
-            response_model=list[PhotoOut])
-
-def get_photo_by_appointments(appointment_id: int,
-                              db: Session = Depends(get_db),
-                              current_user = Depends(user_service.get_current_user)):
-    return photos_service.get_photo_by_appointment(db, appointment_id, current_user)
-
-@router.post("/{appointment_id}/photos",
-              response_model= PhotoOut,
-                status_code= 201)
-
-def uload_appointment_photo(appointment_id: int, file: UploadFile = File(), 
-                            db: Session = Depends(get_db), 
-                            current_user = Depends(user_service.get_current_user)):
-    return photos_service.create_client_work_photo(db, appointment_id, file, current_user)

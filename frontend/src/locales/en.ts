@@ -48,7 +48,7 @@ export const en = {
     manicure: 'Manicure',
     pedicure: 'Pedicure',
     extension: 'Extension',
-    maintenance: 'Refill / Maintenance',
+    maintenance: 'Correction',
     semipermanent: 'Gel Polish',
     package: 'Package',
 

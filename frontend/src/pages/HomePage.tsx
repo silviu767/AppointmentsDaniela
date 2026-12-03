@@ -253,28 +253,25 @@ export function HomePage() {
                   <div key={rev.review_id} className="testimonial">
                     <div className="stars">{'★'.repeat(rev.rating) + '☆'.repeat(Math.max(0, 5 - rev.rating))}</div>
                     {rev.comment && <p>"{rev.comment}"</p>}
-                    {rev.photos && rev.photos.length > 0 && (
+                    {rev.photo && (
                       <div style={{ display: 'flex', gap: '8px', marginBottom: '18px', flexWrap: 'wrap' }}>
-                        {rev.photos.map((p) => (
-                          <a
-                            key={p.photo_id}
-                            href={resolveImageUrl(p.image_url)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <img
-                              src={resolveImageUrl(p.image_url)}
-                              alt="Daniela's Nails"
-                              style={{
-                                width: '64px',
-                                height: '64px',
-                                objectFit: 'cover',
-                                borderRadius: '8px',
-                                border: '1px solid var(--border)',
-                              }}
-                            />
-                          </a>
-                        ))}
+                        <a
+                          href={resolveImageUrl(rev.photo.image_url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <img
+                            src={resolveImageUrl(rev.photo.image_url)}
+                            alt="Daniela's Nails"
+                            style={{
+                              width: '64px',
+                              height: '64px',
+                              objectFit: 'cover',
+                              borderRadius: '8px',
+                              border: '1px solid var(--border)',
+                            }}
+                          />
+                        </a>
                       </div>
                     )}
                     <div className="testimonial-author">

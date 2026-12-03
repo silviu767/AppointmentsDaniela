@@ -1,5 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, UploadFile, File, Form
-from typing import Literal
+from fastapi import APIRouter, Depends, BackgroundTasks, UploadFile, File
 from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.schemas.appointments import AppointmentOut, AppointmentStatusUpdate, AdminAppointmentCreate
@@ -124,10 +123,10 @@ def delete_working_hour(working_hour_id: int,
     return working_hours_service.delete_working_hour(db, working_hour_id)
 @router.post("/photos",
             response_model=PhotoOut,
-             status_code= 201 )
-
-def create_photo(file: UploadFile = File(), kind: Literal["gallery", "work"] = Form(), appointment_id: int | None = Form(None),  db: Session = Depends(get_db)):
-    return photos_services.create_photo(db, file, kind, appointment_id)
+            status_code=201)
+def create_photo(file: UploadFile = File(),
+                db: Session = Depends(get_db)):
+    return photos_services.create_gallery_photo(db, file)
 
 @router.delete("/photos/{photo_id}",
                status_code= 204)

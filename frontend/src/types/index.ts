@@ -13,8 +13,8 @@ export interface AdminService extends Service {
 
 export interface Photo {
   photo_id: number
-  appointment_id: number | null
-  kind: 'gallery' | 'work' | string
+  review_id?: number | null
+  kind: 'gallery' | 'review' | string
   image_url: string
   created_at: string
 }
@@ -27,7 +27,7 @@ export interface Review {
   status: 'pending' | 'approved' | 'rejected' | string
   created_at: string
   client_name?: string | null
-  photos: Photo[]
+  photo: Photo | null
 }
 
 export interface User {
@@ -79,7 +79,6 @@ export interface Appointment {
   created_at: string
   user?: AppointmentClient | null
   has_review?: boolean
-  photos?: Photo[]
 }
 
 export interface WorkingHour {

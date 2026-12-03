@@ -9,11 +9,8 @@ import {
   cancelMyAppointment,
   getServices,
   createReview,
-  getAppointmentPhotos,
-  uploadClientAppointmentPhoto,
-  resolveImageUrl,
 } from '../api/client'
-import type { Appointment, Service, Photo } from '../types'
+import type { Appointment, Service } from '../types'
 import { ReviewModal } from '../components/client/ReviewModal'
 
 export function ClientDashboardPage() {
@@ -24,7 +21,6 @@ export function ClientDashboardPage() {
 
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [servicesMap, setServicesMap] = useState<Record<number, Service>>({})
-  const [photosByApp, setPhotosByApp] = useState<Record<number, Photo[]>>({})
   const [reviewedApps, setReviewedApps] = useState<Record<number, boolean>>({})
   const [loading, setLoading] = useState(true)
   const [feedback, setFeedback] = useState<{ text: string; type: 'ok' | 'err' } | null>(null)
@@ -74,19 +70,6 @@ export function ClientDashboardPage() {
       })
       setServicesMap(map)
       setAppointments(apps)
-
-      const photoEntries: Record<number, Photo[]> = {}
-      await Promise.all(
-        apps.map(async (a) => {
-          try {
-            const p = await getAppointmentPhotos(token, a.appointment_id)
-            photoEntries[a.appointment_id] = p
-          } catch {
-            photoEntries[a.appointment_id] = []
-          }
-        })
-      )
-      setPhotosByApp(photoEntries)
     } catch (err: unknown) {
       setFeedback({
         text: err instanceof Error ? err.message : 'Error',
@@ -121,35 +104,20 @@ export function ClientDashboardPage() {
     }
   }
 
-  const handleUploadPhoto = async (appointmentId: number, file: File) => {
-    if (!token) return
-    setFeedback(null)
-    try {
-      await uploadClientAppointmentPhoto(token, appointmentId, file)
-      setFeedback({ text: c.photoUploadedSuccess, type: 'ok' })
-      const updated = await getAppointmentPhotos(token, appointmentId)
-      setPhotosByApp((prev) => ({ ...prev, [appointmentId]: updated }))
-    } catch (err: unknown) {
-      setFeedback({
-        text: err instanceof Error ? err.message : 'Error',
-        type: 'err',
-      })
-    }
-  }
-
   const handleReviewSubmit = async () => {
     if (!token || !reviewAppId) return
     setSubmittingReview(true)
     setReviewModalErr(null)
     setFeedback(null)
     try {
-      if (reviewPhotoFile) {
-        await uploadClientAppointmentPhoto(token, reviewAppId, reviewPhotoFile)
-      }
-      await createReview(token, reviewAppId, rating, comment.trim() || undefined)
+      await createReview(
+        token,
+        reviewAppId,
+        rating,
+        comment.trim() || undefined,
+        reviewPhotoFile
+      )
 
-      const updatedPhotos = await getAppointmentPhotos(token, reviewAppId)
-      setPhotosByApp((prev) => ({ ...prev, [reviewAppId]: updatedPhotos }))
       setReviewedApps((prev) => ({ ...prev, [reviewAppId]: true }))
 
       setReviewAppId(null)
@@ -245,7 +213,6 @@ export function ClientDashboardPage() {
           <div className="cards-list">
             {appointments.map((app) => {
               const svc = servicesMap[app.service_id]
-              const photos = photosByApp[app.appointment_id] || app.photos || []
               const alreadyReviewed = Boolean(app.has_review || reviewedApps[app.appointment_id])
               return (
                 <div key={app.appointment_id} className={`prog-card status-${app.status}`}>
@@ -269,31 +236,6 @@ export function ClientDashboardPage() {
                         </span>
                       )}
                     </div>
-
-                    {photos.length > 0 && (
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-                        {photos.map((p) => (
-                          <a
-                            key={p.photo_id}
-                            href={resolveImageUrl(p.image_url)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <img
-                              src={resolveImageUrl(p.image_url)}
-                              alt="Daniela's Nails"
-                              style={{
-                                width: '64px',
-                                height: '64px',
-                                objectFit: 'cover',
-                                borderRadius: '10px',
-                                border: '1px solid var(--border-mid)',
-                              }}
-                            />
-                          </a>
-                        ))}
-                      </div>
-                    )}
                   </div>
 
                   <div className="prog-actions">
@@ -326,21 +268,6 @@ export function ClientDashboardPage() {
                             {c.leaveReviewBtn}
                           </button>
                         )}
-                        <label
-                          className="setup-btn"
-                          style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        >
-                          {c.uploadPhotoBtn}
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            style={{ display: 'none' }}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0]
-                              if (f) handleUploadPhoto(app.appointment_id, f)
-                            }}
-                          />
-                        </label>
                       </>
                     )}
                   </div>
