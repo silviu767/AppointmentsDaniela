@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage, type Lang } from '../context/LanguageContext'
+import { ConfirmDialog } from './ConfirmDialog'
 
 const LANGS: { code: Lang; label: string; full: string }[] = [
   { code: 'ro', label: 'RO', full: 'Română' },
@@ -15,6 +16,7 @@ export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [langDropdownOpen, setLangDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement | null>(null)
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
 
   const { user, logout } = useAuth()
   const { lang, setLang, t } = useLanguage()
@@ -47,6 +49,17 @@ export function Header() {
     } else if (location.pathname !== '/') {
       navigate('/' + hash)
     }
+  }
+
+  const openLogoutConfirm = () => {
+    setShowLogoutConfirm(true)
+  }
+
+  const handleConfirmLogout = () => {
+    logout()
+    setShowLogoutConfirm(false)
+    navigate('/')
+
   }
 
   return (
@@ -110,10 +123,7 @@ export function Header() {
               <button
                 type="button"
                 className="nav-link-btn"
-                onClick={() => {
-                  logout()
-                  navigate('/')
-                }}
+                onClick={openLogoutConfirm}
               >
                 {t.nav.logout}
               </button>
@@ -253,6 +263,16 @@ export function Header() {
           ></span>
         </button>
       </header>
+        {showLogoutConfirm && (
+          <ConfirmDialog
+          title = {t.nav.logoutConfirmTitle}
+          message= {t.nav.logoutConfirmMessage}
+          confirmText={t.nav.logoutConfirmConfirm}
+          cancelText= {t.nav.logoutConfirmCancel}
+          onConfirm={handleConfirmLogout}
+          onCancel={() => setShowLogoutConfirm(false)}
+          />
+        )}
 
       <div className={`mobile-menu ${mobileOpen ? 'open' : ''}`} id="mobileMenu">
         <div
@@ -316,9 +336,8 @@ export function Header() {
             <button
               type="button"
               onClick={() => {
-                logout()
                 closeMobile()
-                navigate('/')
+                openLogoutConfirm()
               }}
             >
               {t.nav.logout}
@@ -333,6 +352,16 @@ export function Header() {
           {t.nav.bookNow}
         </Link>
       </div>
+        {showLogoutConfirm && (
+          <ConfirmDialog
+          title = {t.nav.logoutConfirmTitle}
+          message= {t.nav.logoutConfirmMessage}
+          confirmText={t.nav.logoutConfirmConfirm}
+          cancelText= {t.nav.logoutConfirmCancel}
+          onConfirm={handleConfirmLogout}
+          onCancel={() => setShowLogoutConfirm(false)}
+          />
+        )}
     </>
   )
 }

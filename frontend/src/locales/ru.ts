@@ -7,6 +7,10 @@ export const ru = {
     adminPanel: 'Админ-панель',
     myAccount: 'Мой кабинет',
     logout: 'Выйти',
+    logoutConfirmTitle: 'Выйти',
+    logoutConfirmMessage: 'Вы уверены, что хотите выйти?',
+    logoutConfirmConfirm: 'Выйти',
+    logoutConfirmCancel: 'Отмена',
     login: 'Log In',
     book: 'Записаться',
     bookNow: 'Записаться сейчас →',
@@ -183,6 +187,7 @@ export const ru = {
     modalSub: "Поделитесь впечатлениями о визите в Daniela's Nails.",
     ratingLabel: 'Оценка',
     outOf5: 'из 5',
+    
     commentLabel: 'Комментарий',
     commentPlaceholder: 'Напишите ваш отзыв здесь...',
     attachPhotoLabel: 'Прикрепить фото работы (необязательно)',

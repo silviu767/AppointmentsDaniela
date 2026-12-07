@@ -35,6 +35,7 @@ import { ServicesTab } from '../components/admin/ServicesTab'
 import { ScheduleTab } from '../components/admin/ScheduleTab'
 import { GalleryTab } from '../components/admin/GalleryTab'
 import { ReviewsTab } from '../components/admin/ReviewsTab'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 
 export function AdminPage() {
   const { user, token, loading: authLoading, logout } = useAuth()
@@ -55,6 +56,10 @@ export function AdminPage() {
   const [appFilter, setAppFilter] = useState<string>('toate')
   const [toast, setToast] = useState<{ msg: string; type: 'green' | 'red' | '' } | null>(null)
   const [showNewAppModal, setShowNewAppModal] = useState(false)
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
+
+
+  
 
   useEffect(() => {
     if (!authLoading) {
@@ -65,6 +70,16 @@ export function AdminPage() {
       }
     }
   }, [authLoading, user, navigate])
+
+  const openLogoutConfirm = () => {
+    setShowLogoutConfirm(true)
+  }
+
+  const handleConfirmLogout = () => {
+    logout()
+    setShowLogoutConfirm(false)
+    navigate('/')
+  }
 
   const showToastMsg = useCallback((msg: string, type: 'green' | 'red' | '' = '') => {
     setToast({ msg, type })
@@ -328,10 +343,7 @@ export function AdminPage() {
           <button
             type="button"
             className="logout-btn"
-            onClick={() => {
-              logout()
-              navigate('/')
-            }}
+            onClick={openLogoutConfirm}
           >
             Ieși
           </button>
@@ -415,6 +427,16 @@ export function AdminPage() {
         >
           {toast.msg}
         </div>
+      )}
+      {showLogoutConfirm && (
+        <ConfirmDialog
+        title = 'Deconectare'
+        message= 'Sigur vrei sa te deconectezi?'
+        confirmText= 'Deconectare'
+        cancelText= 'Anuleaza'
+        onConfirm={handleConfirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+        />
       )}
     </div>
   )
