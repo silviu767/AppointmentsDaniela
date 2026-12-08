@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from backend.models.auth_tokens import AuthActionToken
 from backend.models.users import User
+from backend.schemas.users import UserCreate
 from backend.services.auth_tokens import (
     EMAIL_VERIFICATION,
     EMAIL_VERIFICATION_TTL,
@@ -15,7 +16,8 @@ from backend.services.auth_tokens import (
     hash_token,
     issue_token,
 )
-from backend.services.users import verify_user_email
+from backend.services.users import verify_user_email, register_user
+
 
 
 ph = PasswordHasher()
@@ -186,3 +188,33 @@ def test_verify_email_rejects_token_for_different_email(db_session):
     assert exc_info.value.status_code == 400
     assert exc_info.value.detail == "Link invalid sau expirat"
     assert user.email_verified is False
+
+def test_register_roll_back_user_when_token_issue_fails(db_session, monkeypatch):
+    email="atomic@example.com"
+
+    def fail_issue_token(**kwargs):
+        raise RuntimeError("token issue failed")
+
+    monkeypatch.setattr(
+        "backend.services.users.issue_token",
+        fail_issue_token,
+    )
+
+    user_data = UserCreate(
+        email = "atomic@example.com",
+        password = "Parola123",
+        first_name = "Test",
+        last_name = "Atomic",
+
+    )
+
+    with pytest.raises(RuntimeError):
+        register_user(db_session, user_data)
+
+    user = (
+        db_session.query(User)
+        .filter(User.email == "atomic@example.com")
+        .first()
+    )
+
+    assert user is None

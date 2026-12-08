@@ -6,8 +6,7 @@ def get_user_by_email(db: Session, email: str):
 
 def create_user(db: Session, user: User):
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    db.flush()
     return user
 
 def get_user_by_id(db: Session, user_id: int):

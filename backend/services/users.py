@@ -11,7 +11,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.database import get_db
 from backend.config.config import SECRET_KEY
 from backend.services.auth_tokens import EMAIL_VERIFICATION, InvalidActionToken, consume_token
-
+from backend.services.auth_tokens import EMAIL_VERIFICATION, EMAIL_VERIFICATION_TTL, InvalidActionToken, consume_token,  issue_token
+from backend.services.email  import build_email_verification_url, send_email_verification_email
 ph = PasswordHasher()
 
 ALGORITHM = "HS256"
@@ -25,14 +26,36 @@ def register_user(db: Session, user_data: UserCreate):
                             detail="Acest email este deja folosit")
     
     hashed_password = ph.hash(user_data.password)
-
     new_user = User(email = user_data.email,
                      phone = user_data.phone,
                      first_name = user_data.first_name,
                      last_name = user_data.last_name,
                      password_hash = hashed_password)
+    
+    try:
+        user_repository.create_user(db, new_user)
 
-    return user_repository.create_user(db, new_user)
+        raw_token = issue_token(
+            db=db,
+            user_id=new_user.user_id,
+            email = new_user.email,
+            purpose=EMAIL_VERIFICATION,
+            now=datetime.now(timezone.utc),
+            ttl=EMAIL_VERIFICATION_TTL
+        )
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+    verification_url = build_email_verification_url(raw_token)
+    send_email_verification_email(
+        to_email=new_user.email,
+        client_name=new_user.first_name,
+        verification_url=verification_url,
+    )
+    return new_user
 
 def login_user(db: Session, login_data: UserLogin):
     user = user_repository.get_user_by_email(db, login_data.email)

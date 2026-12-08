@@ -22,12 +22,10 @@ export function ConfirmDialog({
                 <h3>{title}</h3>
                 <p>{message}</p>
 
-                <div>
                     <div style={{display: 'flex', gap: '10px', marginTop: '16px'}}>
                     <button type="button" onClick ={onCancel} className="setup-btn" style={{flex: 1, padding: '12px'}}> {cancelText} </button>
                     <button type="button" onClick={onConfirm} className="btn-confirma" style={{flex: 1, padding: '12px', marginTop: 0}}>{confirmText}</button>
                     </div>
-                </div>
             </div>
         </div>
     )
