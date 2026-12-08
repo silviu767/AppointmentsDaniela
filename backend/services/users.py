@@ -10,6 +10,7 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.database import get_db
 from backend.config.config import SECRET_KEY
+from backend.services.auth_tokens import EMAIL_VERIFICATION, InvalidActionToken, consume_token
 
 ph = PasswordHasher()
 
@@ -103,5 +104,39 @@ def get_optional_current_user(
     if user is None:
         raise HTTPException(status_code=401,
                             detail="Utilizatorul nu a fost gasit")
+
+    return user
+
+def verify_user_email(db: Session, raw_token: str, now: datetime):
+    try:
+        token_data = consume_token(
+            db=db,
+            raw_token=raw_token,
+            purpose=EMAIL_VERIFICATION,
+            now=now,
+        )
+
+    except InvalidActionToken:
+        raise HTTPException(
+            status_code=400,
+            detail="Link invalid sau expirat",
+        )
+
+    user = user_repository.get_user_by_id(db, token_data["user_id"])
+
+    if user is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Link invalid sau expirat",
+        )
+
+    if user.email != token_data["email"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Link invalid sau expirat",
+        )
+
+    user.email_verified = True
+    db.commit()
 
     return user

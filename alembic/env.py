@@ -1,5 +1,5 @@
 from logging.config import fileConfig
-
+from backend.models.auth_tokens import AuthActionToken
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 
@@ -26,6 +26,7 @@ from backend.models.blocked_periods import BlockedPeriod
 from backend.models.appointments import Appointment
 from backend.models.reviews import Review
 from backend.models.photos import Photo
+from backend.models.auth_tokens import AuthActionToken
 from backend.config.config import DATABASE_URL
 
 target_metadata = Base.metadata
