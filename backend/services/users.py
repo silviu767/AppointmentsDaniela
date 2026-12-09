@@ -79,6 +79,7 @@ def login_user(db: Session, login_data: UserLogin):
     
     payload = {
         "sub": str(user.user_id),
+        "ver": user.auth_version,
         "role": user.role,
         "exp": datetime.now(timezone.utc) + timedelta(hours=24)
     }
@@ -96,6 +97,7 @@ def get_current_user(
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id = int(payload.get("sub"))
+        token_version = payload.get("ver")
 
     except (jwt.PyJWTError, TypeError, ValueError):
         raise HTTPException(status_code=401, detail="Token invalid sau expirat")
@@ -104,7 +106,12 @@ def get_current_user(
 
     if user is None:
         raise HTTPException(status_code=401, detail="Utilizatorul nu a fost gasit")
-    
+    if token_version is None:
+        raise HTTPException(status_code=401, detail="Token invalid sau expirat")
+
+    if token_version != user.auth_version:
+        raise HTTPException(status_code=401, 
+                            detail="Sesiune invalida. Autentifica-te din nou.")
     return user
 
 def get_current_admin(current_user: User = Depends(get_current_user)):
@@ -125,6 +132,8 @@ def get_optional_current_user(
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id = int(payload.get("sub"))
+        token_version = payload.get("ver")
+
     except (jwt.PyJWTError, TypeError, ValueError):
         raise HTTPException(status_code=401,
                             detail="Token invalid sau expirat")
@@ -134,7 +143,14 @@ def get_optional_current_user(
     if user is None:
         raise HTTPException(status_code=401,
                             detail="Utilizatorul nu a fost gasit")
+    if token_version is None:
+        raise HTTPException(status_code=401, detail="Token invalid sau expirat")
 
+    if token_version != user.auth_version:
+        raise HTTPException(
+        status_code=401,
+        detail="Sesiune invalida. Autentifica-te din nou.",
+    )
     return user
 
 def verify_user_email(db: Session, raw_token: str, now: datetime):

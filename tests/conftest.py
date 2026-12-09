@@ -63,7 +63,7 @@ def _make_user(db_session, role="client"):
 
 
 def _auth(user):
-    payload = {"sub": str(user.user_id), "role": user.role,
+    payload = {"sub": str(user.user_id), "role": user.role, "ver": user.auth_version,
                "exp": datetime.now(timezone.utc) + timedelta(hours=1)}
     return {"Authorization": f"Bearer {jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)}"}
 

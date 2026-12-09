@@ -291,6 +291,7 @@ def test_resend_verification_invalidates_old_token(client, db_session, monkeypat
 )
     payload = {"sub": str(user.user_id),
                "role": user.role,
+               "ver": user.auth_version,
                "exp": now + timedelta(hours=1)}
 
     token_jwt = jwt.encode(payload, SECRET_KEY, algorithm = ALGORITHM)
@@ -401,3 +402,41 @@ def test_login_unknown_email_returns_401(client):
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Email sau parola incorecta"
+
+def test_password_reset_revokes_existing_jwt(client, db_session, monkeypatch):
+    monkeypatch.setattr(
+        "backend.services.users.send_password_change_email",
+        lambda *args, **kwargs: None,
+    )
+
+    user = _create_user(db_session, email="old-session@example.com")
+    now = datetime.now(timezone.utc)
+
+    raw_token = _issue_and_commit(
+        db_session = db_session,
+        user=user,
+        purpose = PASSWORD_RESET,
+        now = now,
+        ttl = PASSWORD_RESET_TTL,
+    )
+
+    payload = {
+        "sub": str(user.user_id),
+        "role": user.role,
+        "ver": user.auth_version,
+        "exp": now + timedelta(hours=1)
+    }
+
+    token_jwt = jwt.encode(payload, SECRET_KEY, algorithm = ALGORITHM )
+    headers = {"Authorization": f"Bearer {token_jwt}"}
+
+    response = client.get("/api/users/me", headers = headers)
+    assert response.status_code == 200
+
+    reset_response = client.post("/api/users/password/reset",
+                                 json={"token": raw_token, "new_password": "ParolaNoua123!"},)
+    assert reset_response.status_code == 200
+
+    
+    revoked_response = client.get("/api/users/me", headers=headers)
+    assert revoked_response.status_code == 401
