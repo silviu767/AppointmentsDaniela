@@ -10,11 +10,11 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.database import get_db
 from backend.config.config import SECRET_KEY
-from backend.services.auth_tokens import EMAIL_VERIFICATION, InvalidActionToken, consume_token
-from backend.services.auth_tokens import EMAIL_VERIFICATION, EMAIL_VERIFICATION_TTL, InvalidActionToken, consume_token,  issue_token
-from backend.services.email  import build_email_verification_url, send_email_verification_email
+from backend.services.auth_tokens import EMAIL_VERIFICATION, EMAIL_VERIFICATION_TTL, InvalidActionToken, consume_token,  issue_token, invalidate_active_for_user
+from backend.services.email  import build_email_verification_url, send_email_verification_email, build_password_reset_url, send_password_reset_email, send_password_change_email
 ph = PasswordHasher()
-
+from backend.services.auth_tokens import PASSWORD_RESET, PASSWORD_RESET_TTL
+DUMMY_PASSWORD_HASH = ph.hash("dummy=password-for-timing")
 ALGORITHM = "HS256"
 security = HTTPBearer()
 optional_security = HTTPBearer(auto_error=False)
@@ -61,15 +61,22 @@ def login_user(db: Session, login_data: UserLogin):
     user = user_repository.get_user_by_email(db, login_data.email)
 
     if user is None or user.password_hash is None:
+        try:
+            ph.verify(DUMMY_PASSWORD_HASH, login_data.password)
+        except VerifyMismatchError:
+            pass
+
         raise HTTPException(status_code=401,
                             detail="Email sau parola incorecta")
     try:
         ph.verify(user.password_hash, login_data.password)
 
     except VerifyMismatchError:
-         raise HTTPException(status_code=401,
-                            detail="Email sau parola incorecta")
-
+        raise HTTPException(
+            status_code=401,
+            detail="Email sau parola incorecta"
+        )
+    
     payload = {
         "sub": str(user.user_id),
         "role": user.role,
@@ -202,3 +209,58 @@ def get_verified_user(
     return current_user
 
     
+def request_password_reset(db: Session, email: str, now: datetime):
+    user = user_repository.get_user_by_email(db, email)
+    if user is None:
+        return 
+    try:
+        raw_token = issue_token(
+            db = db,
+            user_id = user.user_id,
+            email = user.email,
+            purpose = PASSWORD_RESET,
+            now = now,
+            ttl = PASSWORD_RESET_TTL
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    reset_url = build_password_reset_url(raw_token)
+    send_password_reset_email(
+    to_email=user.email,
+    client_name=user.first_name,
+    reset_url=reset_url,
+            )
+
+def reset_password(db: Session, raw_token: str, new_password: str, now: datetime):
+    try:
+        token_data = consume_token(
+            db=db,
+            raw_token=raw_token,
+            purpose=PASSWORD_RESET,
+            now =now,
+        )
+    except InvalidActionToken:
+        raise HTTPException(status_code=400, 
+                            detail="Linkul invalid sau expirat")
+    
+    user = user_repository.get_user_by_id(db, token_data["user_id"])
+
+    if user is None or user.email != token_data["email"]:
+        raise HTTPException(status_code=400,
+                            detail="Link invalid sau expirat")
+
+    user.password_hash = ph.hash(new_password)
+    user.auth_version += 1
+
+    invalidate_active_for_user(db, user.user_id, PASSWORD_RESET, now)
+
+    db.commit()
+
+    send_password_change_email(
+        to_email=user.email,
+        client_name=user.first_name
+    )
+
+    return user

@@ -18,8 +18,7 @@ from backend.services.auth_tokens import (
     issue_token,
 )
 from backend.services.users import verify_user_email, register_user
-
-
+from argon2.exceptions import VerifyMismatchError
 
 ph = PasswordHasher()
 
@@ -308,3 +307,97 @@ def test_resend_verification_invalidates_old_token(client, db_session, monkeypat
     assert len(tokens) == 2
     assert tokens[0].used_at is not None
     assert tokens[1].used_at is None
+
+def test_forgot_password_returns_generic_response(client, db_session, monkeypatch):
+    def fake_send(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(
+        "backend.services.users.send_password_reset_email",
+        fake_send
+    )
+
+    response = client.post(
+        "/api/users/password/forgot",
+        json = {"email": "inexistent@example.com"},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["detail"] == (
+    "Daca exista un cont asociat acestei adrese, vei primi instructiuni de resetare. "
+    )
+
+    user = _create_user(db_session, email = "ana@gmail.com")
+
+    second_response = client.post(
+        "/api/users/password/forgot",
+        json = {"email": user.email}
+    )
+
+    assert second_response.status_code == 202
+    assert second_response.json() == response.json()
+
+    tokens = (
+        db_session.query(AuthActionToken)
+        .filter(AuthActionToken.user_id == user.user_id)
+        .all()
+    )
+
+    assert len(tokens) == 1
+    assert tokens[0].purpose == PASSWORD_RESET
+    assert tokens[0].email == user.email
+
+def test_password_reset_changes_password_and_consume_token(
+        client,
+        db_session, 
+        monkeypatch,
+):
+    monkeypatch.setattr(
+        "backend.services.users.send_password_change_email",
+        lambda *args, **kwargs: None,
+    )
+
+    user = _create_user(db_session, email ="reset@example.com")
+    now = datetime.now(timezone.utc)
+
+    raw_token = _issue_and_commit(
+        db_session = db_session,
+        user = user, 
+        purpose = PASSWORD_RESET,
+        now = now, 
+        ttl = PASSWORD_RESET_TTL,
+    )
+
+    response = client.post(
+        "/api/users/password/reset",
+        json={"token": raw_token, 
+              "new_password": "ParolaNoua123!"},
+    )
+
+    assert response.status_code == 200
+
+    db_session.refresh(user)
+
+    assert user.auth_version == 1
+    assert ph.verify(user.password_hash, "ParolaNoua123!")
+
+    with pytest.raises(VerifyMismatchError):
+        ph.verify(user.password_hash, "Parola123!")
+
+    second_response = client.post(
+        "/api/users/password/reset",
+        json={"token": raw_token,
+              "new_password": "AltaParola123!"},
+
+    )
+
+    assert second_response.status_code == 400
+
+def test_login_unknown_email_returns_401(client):
+    response = client.post(
+        "/api/users/login",
+        json={"email": "inexistent@example.com", "password": "orice"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Email sau parola incorecta"

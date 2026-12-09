@@ -31,3 +31,11 @@ class TokenOut(BaseModel):
 
 class EmailVerificationRequest(BaseModel):
     token: str = Field(min_length=1)
+
+class PasswordForgotRequest(BaseModel):
+    email: EmailStr
+
+class PasswordResetRequest(BaseModel):
+    token: str = Field(min_length=1)
+    new_password: str = Field(min_length=8)
+    

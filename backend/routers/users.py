@@ -1,7 +1,7 @@
 from  fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 from backend.database import get_db
-from backend.schemas.users import UserCreate, UserOut, UserLogin, TokenOut, EmailVerificationRequest
+from backend.schemas.users import UserCreate, UserOut, UserLogin, TokenOut, EmailVerificationRequest, PasswordForgotRequest, PasswordResetRequest
 from backend.services import users as users_service
 from backend.limiter import limiter
 from datetime import datetime, timezone
@@ -51,3 +51,35 @@ def resend_verification_email(
     current_user: User = Depends(users_service.get_current_user),
 ):
     return users_service.resend_verification_email(db, current_user)
+
+@router.post("/password/forgot", status_code=202)
+
+def forgot_password(
+    payload: PasswordForgotRequest,
+    db: Session = Depends(get_db)
+):
+
+    users_service.request_password_reset(
+        db=db,
+        email=payload.email,
+        now = datetime.now(timezone.utc)
+    )
+    return {
+        "detail": "Daca exista un cont asociat acestei adrese, vei primi instructiuni de resetare. "
+    }
+
+@router.post("/password/reset")
+
+def reset_password(
+    payload: PasswordResetRequest,
+    db: Session = Depends(get_db),
+):
+
+    users_service.reset_password(
+        db=db,
+        raw_token=payload.token,
+        new_password=payload.new_password,
+        now=datetime.now(timezone.utc),
+    )
+
+    return{"detail": "Parola a fost schimbata cu succes!"}

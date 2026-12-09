@@ -10,7 +10,22 @@ resend.api_key = RESEND_API_KEY
 BUSINESS_TZ = ZoneInfo("Europe/Paris")
 RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "Salon Daniela <onboarding@resend.dev>")
 
+def build_password_reset_url(raw_token: str) -> str:
+    return f"{FRONTEND_URL}/resetare-parola?token={quote(raw_token)}"
 
+def send_password_reset_email(to_email: str, client_name: str, reset_url: str):
+    safe_name = html.escape(client_name)
+    safe_url = html.escape(reset_url, quote=True)
+
+    return send_email(
+        to_email,
+        "Resetare parola - Slon Daniela",
+        (
+            f"Buna {safe_name}! Ai cerut resetarea parolei. "
+            f'<a href="{safe_url}">Apasa aici pentru a alege o parola noua </a>. '
+            f"Linkul este valabil 30 minute. "
+        ),
+    )
 def format_starts_at(starts_at_val: str | datetime) -> str:
     if isinstance(starts_at_val, datetime):
         dt = starts_at_val.astimezone(BUSINESS_TZ) if starts_at_val.tzinfo else starts_at_val
@@ -121,5 +136,17 @@ def send_email_verification_email(to_email:str, client_name:str, verification_ur
             f"Buna {safe_name}! Confirma adresa de email accesand "
             f'<a href="{safe_url}">acest link</a>. '
             f"Linkul este valabil 24 de ore."
+        ),
+    )
+
+def send_password_change_email(to_email:str, client_name: str):
+    safe_name = html.escape(client_name)
+
+    return send_email(
+        to_email,
+        "Parola a fost schimbata - Salon Daniela",
+        (
+            f"Buna {safe_name}! Parola contului tau a fost schimbata."
+            "Daca nu ai facut tu aceasta modificare, contacteaza-ne imediat."
         ),
     )
