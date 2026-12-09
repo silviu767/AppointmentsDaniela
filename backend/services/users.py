@@ -163,3 +163,31 @@ def verify_user_email(db: Session, raw_token: str, now: datetime):
     db.commit()
 
     return user
+
+def resend_verification_email(db:Session, current_user: User):
+    if current_user.email_verified is True:
+        return current_user
+
+    now = datetime.now(timezone.utc)
+
+    try:
+        raw_token = issue_token(
+            db = db,
+            user_id = current_user.user_id,
+            email = current_user.email,
+            purpose=EMAIL_VERIFICATION,
+            now = now ,
+            ttl = EMAIL_VERIFICATION_TTL,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    verification_url = build_email_verification_url(raw_token)
+    send_email_verification_email(
+            to_email=current_user.email,
+            client_name=current_user.first_name,
+            verification_url=verification_url,
+        )
+    return current_user

@@ -28,3 +28,6 @@ class UserLogin(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+class EmailVerificationRequest(BaseModel):
+    token: str = Field(min_length=1)

@@ -1,10 +1,11 @@
 import uuid
 from datetime import datetime, timedelta, timezone
-
+from backend.config.config import SECRET_KEY
+from backend.services.users import ALGORITHM
 import pytest
 from argon2 import PasswordHasher
 from fastapi import HTTPException
-
+import jwt
 from backend.models.auth_tokens import AuthActionToken
 from backend.models.users import User
 from backend.schemas.users import UserCreate
@@ -189,7 +190,7 @@ def test_verify_email_rejects_token_for_different_email(db_session):
     assert exc_info.value.detail == "Link invalid sau expirat"
     assert user.email_verified is False
 
-def test_register_roll_back_user_when_token_issue_fails(db_session, monkeypatch):
+def test_register_rolls_back_user_when_token_issue_fails(db_session, monkeypatch):
     email="atomic@example.com"
 
     def fail_issue_token(**kwargs):
@@ -218,3 +219,92 @@ def test_register_roll_back_user_when_token_issue_fails(db_session, monkeypatch)
     )
 
     assert user is None
+
+
+def test_verify_email_endpoint_with_valid_token(client, db_session):
+    now = datetime.now(timezone.utc)
+
+    user = _create_user(db_session, email = "test@example.com")
+
+    raw_token = _issue_and_commit(
+        db_session = db_session,
+        user= user,
+        purpose= EMAIL_VERIFICATION,
+        now = now,
+        ttl = EMAIL_VERIFICATION_TTL,
+    )
+
+    response = client.post(
+        "/api/users/email/verify",
+        json = {"token": raw_token},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email_verified"] is True 
+
+    db_session.refresh(user)
+    assert user.email_verified is True
+
+def test_verify_email_endopoint_rejects_reused_token(client, db_session):
+    user = _create_user(db_session, email="test@gmail.com")
+    now = datetime.now(timezone.utc)
+
+    raw_token = _issue_and_commit(
+        db_session=db_session,
+        user=user,
+        purpose=EMAIL_VERIFICATION,
+        now=now,
+        ttl = EMAIL_VERIFICATION_TTL,
+    )
+
+    first_response = client.post(
+        "/api/users/email/verify",
+        json={"token": raw_token},
+    )
+    assert first_response.status_code == 200
+
+    second_response = client.post(
+            "/api/users/email/verify",
+            json={"token": raw_token},
+        )
+    assert second_response.status_code == 400
+    assert second_response.json()["detail"] == "Link invalid sau expirat"
+
+
+def test_resend_verification_invalidates_old_token(client, db_session, monkeypatch):
+    def fake_send(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(
+        "backend.services.users.send_email_verification_email",
+        fake_send,
+    )
+
+    user = _create_user(db_session, email="secret@test.com")
+    now = datetime.now(timezone.utc)
+    
+    _issue_and_commit(
+    db_session=db_session,
+    user=user,
+    purpose=EMAIL_VERIFICATION,
+    now=now,
+    ttl=EMAIL_VERIFICATION_TTL,
+)
+    payload = {"sub": str(user.user_id),
+               "role": user.role,
+               "exp": now + timedelta(hours=1)}
+
+    token_jwt = jwt.encode(payload, SECRET_KEY, algorithm = ALGORITHM)
+    headers = {"Authorization": f"Bearer {token_jwt}"}
+    response = client.post("/api/users/email/resend", headers = headers)
+
+    assert response.status_code == 200
+
+    tokens = (db_session.query(AuthActionToken)
+              .filter(AuthActionToken.user_id == user.user_id)
+              .order_by(AuthActionToken.token_id)
+              .all())
+
+    assert len(tokens) == 2
+    assert tokens[0].used_at is not None
+    assert tokens[1].used_at is None
