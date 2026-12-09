@@ -6,7 +6,7 @@ from backend.services import users as users_service
 from backend.limiter import limiter
 from datetime import datetime, timezone
 from backend.models.users import User
-
+from fastapi.responses import JSONResponse
 
 router = APIRouter(prefix="/api/users",
                    tags = ['Users'])
@@ -36,8 +36,9 @@ def get_me(current_user = Depends(users_service.get_current_user)):
     return current_user
 
 @router.post("/email/verify", response_model=UserOut)
+@limiter.limit("10/hour")
 
-def verify_email(payload: EmailVerificationRequest, db: Session = Depends(get_db)):
+def verify_email(request: Request, payload: EmailVerificationRequest, db: Session = Depends(get_db)):
     return users_service.verify_user_email(
         db=db,
         raw_token=payload.token,
@@ -45,16 +46,18 @@ def verify_email(payload: EmailVerificationRequest, db: Session = Depends(get_db
     )
 
 @router.post("/email/resend", response_model = UserOut)
-
+@limiter.limit("5/hour")
 def resend_verification_email(
+    request: Request,
     db: Session =  Depends(get_db),
     current_user: User = Depends(users_service.get_current_user),
 ):
     return users_service.resend_verification_email(db, current_user)
 
 @router.post("/password/forgot", status_code=202)
-
+@limiter.limit("5/hour")
 def forgot_password(
+    request: Request,
     payload: PasswordForgotRequest,
     db: Session = Depends(get_db)
 ):
@@ -64,13 +67,18 @@ def forgot_password(
         email=payload.email,
         now = datetime.now(timezone.utc)
     )
-    return {
+    return JSONResponse(
+        status_code =202,
+        content = {
         "detail": "Daca exista un cont asociat acestei adrese, vei primi instructiuni de resetare. "
-    }
+    },
+    )
 
 @router.post("/password/reset")
+@limiter.limit("10/hour")
 
 def reset_password(
+    request: Request,
     payload: PasswordResetRequest,
     db: Session = Depends(get_db),
 ):
@@ -82,4 +90,7 @@ def reset_password(
         now=datetime.now(timezone.utc),
     )
 
-    return{"detail": "Parola a fost schimbata cu succes!"}
+    return JSONResponse(
+        status_code=200,
+        content={"detail": "Parola a fost schimbata cu succes!"}
+    )

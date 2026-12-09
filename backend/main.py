@@ -13,6 +13,8 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 import os
 from fastapi.staticfiles import StaticFiles
+from slowapi.middleware import SlowAPIMiddleware
+
 
 
 app = FastAPI(title = "Programari Salon Daniela")
@@ -21,6 +23,7 @@ os.makedirs("uploads/private", exist_ok=True)
 app.mount("/media/public", StaticFiles(directory="uploads/public"),
           name="public_media")
 app.state.limiter = limiter
+app.add_middleware(SlowAPIMiddleware)
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(CORSMiddleware, allow_origins=[FRONTEND_URL], allow_credentials=True,
                    allow_methods=["GET", "POST", "PATCH", "DELETE"],
