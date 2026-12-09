@@ -37,7 +37,7 @@ def create_review(
         comment: str | None = Form(None),
         photo: UploadFile | None = File(None),
         db: Session = Depends(get_db),
-        current_user=Depends(users_services.get_current_user)):
+        current_user=Depends(users_services.get_verified_user)):
     try:
         review_data = ReviewCreate(
             appointment_id=appointment_id,

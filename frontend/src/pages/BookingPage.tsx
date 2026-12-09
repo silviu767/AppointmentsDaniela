@@ -121,33 +121,48 @@ export function BookingPage() {
     setSubmitting(true)
 
     try {
-      let activeToken = token
-      if (!user || !activeToken) {
-        if (authMode === 'register') {
-          if (!firstName.trim() || !lastName.trim()) {
-            throw new Error(b.errName)
-          }
-          if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-            throw new Error(b.errEmail)
-          }
-          if (password.length < 8) {
-            throw new Error(b.errPass)
-          }
-          await register({
-            email: email.trim(),
-            password,
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
-            phone: phone.trim() || undefined,
-          })
-          activeToken = localStorage.getItem('dn_auth_token')
-        } else {
-          if (!email.trim() || !password) {
-            throw new Error(b.errLoginFields)
-          }
-          await login(email.trim(), password)
-          activeToken = localStorage.getItem('dn_auth_token')
+        let activeToken = token 
+
+     if (!user || !activeToken){
+      if(authMode === 'register') {
+        if(!firstName.trim() || !lastName.trim()) {
+          throw new Error(b.errName)
         }
+        if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+          throw new Error(b.errEmail)
+        }
+        if (password.length < 8 ) {
+          throw new Error(b.errPass)
+        }
+        const registeredUser = await register({
+          email:email.trim(),
+          password,
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          phone: phone.trim() || undefined,
+
+        })
+        if(!registeredUser.email_verified) {
+          setErrorMsg('Verifica adresa de email inainte de a face o programare.')
+          return 
+        }
+        activeToken = localStorage.getItem('dn_auth_token')  
+      } else {
+        if(!email.trim() || !password) {
+          throw new Error(b.errLoginFields)
+        }
+        const loggedUser = await login(email.trim(), password)
+
+        if(!loggedUser.email_verified) {
+          setErrorMsg('Verifica adresa de email inainte de a face o programare. ')
+          return 
+        }
+
+        activeToken = localStorage.getItem('dn_auth_token')
+      }
+      } else if (!user.email_verified) {
+        setErrorMsg('Verifica adresa de email inainte de a face o programare. ')
+        return 
       }
 
       if (!activeToken) {

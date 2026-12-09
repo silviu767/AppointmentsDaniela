@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/appointments", tags=["Appointments"])
 def create_appointment(appointment_data: AppointmentCreate,
                        background_task: BackgroundTasks, 
                        db: Session = Depends(get_db), 
-                       current_user = Depends(user_service.get_current_user)):
+                       current_user = Depends(user_service.get_verified_user)):
     appointment = appointments_service.create_appointments(db, appointment_data, current_user)
 
     background_task.add_task(send_appointment_received_email, current_user.email, current_user.first_name, str(appointment.starts_at))

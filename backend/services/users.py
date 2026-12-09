@@ -191,3 +191,14 @@ def resend_verification_email(db:Session, current_user: User):
             verification_url=verification_url,
         )
     return current_user
+
+def get_verified_user(
+        current_user: User = Depends(get_current_user),
+) -> User:
+    if not current_user.email_verified:
+        raise HTTPException(status_code=403,
+                            detail="Verifica adresa de email pentru a continua")
+
+    return current_user
+
+    

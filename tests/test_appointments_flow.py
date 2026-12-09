@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, time
 from backend.models.services import Service
 from backend.models.working_hours import WorkingHour
 from backend.services.slots import BUSINESS_TZ
+from backend.models.users import User
+
 
 def test_create_appointment_and_prevent_double_booking(client, db_session):
     service = Service(name="test manichiura 99", duration_minutes = 60, price = 150, is_active= True)
@@ -23,6 +25,10 @@ def test_create_appointment_and_prevent_double_booking(client, db_session):
                                              "password": "ion81234543",
                                              "first_name": "IOn",
                                              "last_name": "angela"})
+    user  = (db_session.query(User).filter(User.email == "ionut@gmail.com").one())
+    user.email_verified = True
+    db_session.commit()
+        
 
     login_res = client.post("/api/users/login", json={"email": "ionut@gmail.com",
                                                       "password": "ion81234543"})
@@ -65,7 +71,11 @@ def test_Cancel_appointment_succeeds_over_24h(client, db_session):
                                                  "password": "ion81234543",
                                                  "first_name": "IOn",
                                                  "last_name": "angela"})
-    
+        
+    user  = (db_session.query(User).filter(User.email == "ionut@gmail.com").one())
+    user.email_verified = True
+    db_session.commit()
+
     login_res = client.post("/api/users/login", json={"email": "ionut@gmail.com",
                                                           "password": "ion81234543"})
     token = login_res.json()["access_token"]
@@ -85,6 +95,7 @@ def test_Cancel_appointment_succeeds_over_24h(client, db_session):
 
 
 def test_cannot_cancel_another_user_appointment(client, db_session):
+        
     service = Service(name="test manichiura 99", duration_minutes = 60, price = 150, is_active= True)
     db_session.add(service)
     db_session.flush()
@@ -104,7 +115,10 @@ def test_cannot_cancel_another_user_appointment(client, db_session):
                                                  "password": "ion81234543",
                                                  "first_name": "IOn",
                                                  "last_name": "angela"})
-    
+   
+    user  = (db_session.query(User).filter(User.email == "ionut@gmail.com").one())
+    user.email_verified = True
+    db_session.commit()
     login_res = client.post("/api/users/login", json={"email": "ionut@gmail.com",
                                                           "password": "ion81234543"})
     token = login_res.json()["access_token"]
@@ -132,3 +146,19 @@ def test_cannot_cancel_another_user_appointment(client, db_session):
     cancel_res = client.post(f"/api/appointments/{appointment_id}/cancel", headers=headers_b)
 
     assert cancel_res.status_code == 403
+
+def test_unverified_user_cannot_create_appointment(client, db_session, owner):
+    user, headers = owner
+
+    user.email_verified = False
+    db_session.commit()
+
+    response = client.post(
+        "/api/appointments",
+        headers = headers,
+        json = {"service_id": 1,
+                "starts_at": "2026-12-20T10:00:00+01:00",},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Verifica adresa de email pentru a continua"

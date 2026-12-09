@@ -55,7 +55,7 @@ def fake_storage(monkeypatch):
 def _make_user(db_session, role="client"):
     user = User(email=f"{uuid.uuid4().hex[:8]}@test.com",
                 phone="069000000", first_name="T", last_name="T",
-                password_hash=ph.hash("Parola123!"), role=role)
+                password_hash=ph.hash("Parola123!"), role=role, email_verified = True,)
     db_session.add(user)
     db_session.commit()
     db_session.refresh(user)
