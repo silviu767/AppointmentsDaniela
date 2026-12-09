@@ -1,5 +1,5 @@
 from argon2 import PasswordHasher
-from fastapi import HTTPException, Depends
+from fastapi import HTTPException, Depends, Request
 from sqlalchemy.orm import Session
 from backend.models.users import User
 from backend.repositories import users as user_repository 
@@ -89,6 +89,7 @@ def login_user(db: Session, login_data: UserLogin):
     return TokenOut(access_token=token)
 
 def get_current_user(
+        request: Request,
         credentials: HTTPAuthorizationCredentials = Depends(security),
         db: Session = Depends(get_db)
 ):
@@ -112,6 +113,7 @@ def get_current_user(
     if token_version != user.auth_version:
         raise HTTPException(status_code=401, 
                             detail="Sesiune invalida. Autentifica-te din nou.")
+    request.state.user = user
     return user
 
 def get_current_admin(current_user: User = Depends(get_current_user)):

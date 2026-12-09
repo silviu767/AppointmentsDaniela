@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from backend.main import app
 from backend.database import get_db, engine
-from backend.limiter import limiter
+from backend.limiter import limiter, user_limiter
 import jwt
 from argon2 import PasswordHasher
 from fastapi import Response
@@ -19,6 +19,7 @@ import uuid
 from decimal import Decimal
 
 limiter.enabled = False
+user_limiter = False
 ph = PasswordHasher()
 
 @pytest.fixture()

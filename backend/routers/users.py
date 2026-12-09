@@ -3,10 +3,11 @@ from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.schemas.users import UserCreate, UserOut, UserLogin, TokenOut, EmailVerificationRequest, PasswordForgotRequest, PasswordResetRequest
 from backend.services import users as users_service
-from backend.limiter import limiter
+from backend.limiter import limiter, email_key
 from datetime import datetime, timezone
 from backend.models.users import User
 from fastapi.responses import JSONResponse
+from limits import parse
 
 router = APIRouter(prefix="/api/users",
                    tags = ['Users'])
@@ -26,6 +27,16 @@ def post_users(request: Request, user_data: UserCreate, db: Session = Depends(ge
 @limiter.limit("5/minute")
 
 def login(request: Request, user_data: UserLogin, db: Session = Depends(get_db)):
+    if limiter.enabled:
+         key = email_key(str(user_data.email))
+         limit_item = parse("10/15 minutes")
+         
+         if not limiter.limiter.hit(limit_item, key):
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Prea multe incercari de autentificare "},
+                headers={"Retry-After": "900"},
+            )
     return users_service.login_user(db, user_data)
 
 
@@ -61,12 +72,22 @@ def forgot_password(
     payload: PasswordForgotRequest,
     db: Session = Depends(get_db)
 ):
+    if limiter.enabled:
+        key= email_key(str(payload.email))
+        limit_item = parse("3/hour")
 
+        if not limiter.limiter.hit(limit_item, key):
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Prea multe incercari de a resetare"},
+                headers={"Retry-After": "3600"},
+            )
     users_service.request_password_reset(
         db=db,
         email=payload.email,
         now = datetime.now(timezone.utc)
     )
+    
     return JSONResponse(
         status_code =202,
         content = {
