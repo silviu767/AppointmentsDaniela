@@ -6,6 +6,7 @@ from fastapi import (
     Form,
     HTTPException,
     UploadFile,
+    Request
 )
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -16,6 +17,7 @@ from backend.schemas.reviews import ReviewCreate, ReviewOut
 from backend.services import reviews as reviews_services
 from backend.services import users as users_services
 from backend.services.email import send_admin_new_review_email
+from backend.limiter import user_limiter
 
 router = APIRouter(prefix="/api/reviews",
                    tags=["Reviews"])
@@ -30,7 +32,9 @@ def get_approved_reviews(db: Session = Depends(get_db)):
 @router.post("",
              response_model=ReviewOut,
              status_code=201)
-def create_review(
+@user_limiter.limit("5/hour")
+
+def create_review(request: Request,
         background_task: BackgroundTasks,
         appointment_id: int = Form(),
         rating: int = Form(),

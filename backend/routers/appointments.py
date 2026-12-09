@@ -39,8 +39,10 @@ def get_appointments(db: Session = Depends(get_db),
 
 @router.post("/{appointment_id}/cancel",
              response_model= AppointmentOut)
+@user_limiter.limit("10/hour")
 
-def cancel_appointment(background_task: BackgroundTasks, appointment_id: int, 
+def cancel_appointment(request: Request,
+                       background_task: BackgroundTasks, appointment_id: int, 
                        db: Session = Depends(get_db), 
                        current_user = Depends(user_service.get_current_user)):
     cancelled = appointments_service.cancel_appointment(db, appointment_id, current_user)

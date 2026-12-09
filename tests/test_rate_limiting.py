@@ -4,6 +4,15 @@ from types import SimpleNamespace
 from limits import parse
 from backend.limiter import user_limiter, user_or_ip, limiter, Limiter
 from backend.limiter import email_key
+from datetime import datetime, timedelta, timezone
+import jwt
+from argon2 import PasswordHasher
+from backend.config.config import SECRET_KEY
+from backend.models.users import User
+from backend.services.users import ALGORITHM
+
+ph = PasswordHasher()
+
 def _activate_memory_limiter():
      original_storage = limiter._storage
      limiter._storage = MemoryStorage()
@@ -113,4 +122,122 @@ def test_login_rate_limit_is_per_email():
         assert test_limiter.limiter.hit(limit, alt_key) is True
     finally:
         test_limiter.enabled = False
-        
+
+def test_rate_limit_response_has_cors_header(client):
+    original_storage = _activate_memory_limiter()
+
+    try:
+        for _ in range(5):
+            client.post(
+                "/api/users/login",
+                json={"email": "cors@example.com", 
+                      "password": "gresit"},
+                headers = {"Origin": "http://localhost:5173"},
+            )
+        response = client.post(
+            "/api/users/login",
+            json={"email": "cors@example.com",
+                  "password": "gresit"},
+            headers={"Origin": "http://localhost:5173"},
+        )
+
+        assert response.status_code ==429
+        assert response.headers.get("access-control-allow-origin") =="http://localhost:5173"
+
+    finally:
+        _restore_limiter(original_storage)
+
+def test_reset_password_rate_limit_returns_429(client):
+    original_storage = _activate_memory_limiter()
+
+    try:
+        for _ in range(10):
+            response = client.post(
+                "/api/users/password/reset",
+                json={"token": "token-inexistent",
+                      "new_password": "ParolaNoua123!"},
+            )
+
+            assert response.status_code == 400
+
+        response = client.post(
+            "/api/users/password/reset",
+            json={
+                "token": "token-inexistent",
+                "new_password": "ParolaNoua123!",
+            },
+        )
+
+        assert response.status_code == 429
+        assert "Retry-After" in response.headers
+    finally:
+        _restore_limiter(original_storage)
+
+def test_verify_email_rate_limit_returns_429(client):
+    original_storage = _activate_memory_limiter()
+
+    try:
+        for _ in range(10):
+            response = client.post(
+                "/api/users/email/verify",
+                json={"token": "token-inexistent"},
+            )
+
+            assert response.status_code == 400
+
+        response = client.post(
+            "/api/users/email/verify",
+            json={
+                "token": "token-inexistent"}
+        )
+
+        assert response.status_code == 429
+        assert "Retry-After" in response.headers
+    finally:
+        _restore_limiter(original_storage)
+
+def test_resend_email_rate_limit_returns_429(client, db_session, monkeypatch):
+    monkeypatch.setattr(
+        "backend.services.users.send_email_verification_email",
+        lambda *args, **kwargs: None,
+    )
+
+    original_headers_enabled = limiter._headers_enabled
+    limiter._headers_enabled = False
+
+    original_storage = _activate_memory_limiter()
+
+    try:
+        user = User(
+            email="resend-limit@example.com",
+            first_name="test",
+            last_name="user",
+            password_hash=ph.hash("Parola123!"),
+            email_verified=False,
+        )
+
+        db_session.add(user)
+        db_session.commit()
+        db_session.refresh(user)
+
+        now = datetime.now(timezone.utc)
+        payload = {
+            "sub": str(user.user_id),
+            "role": user.role,
+            "ver": user.auth_version,
+            "exp": now + timedelta(hours=1),
+        }
+
+        token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+        headers = {"Authorization": f"Bearer {token}"}
+
+        for _ in range(5):
+            response = client.post("/api/users/email/resend", headers=headers)
+            assert response.status_code == 200
+
+        response = client.post("/api/users/email/resend", headers=headers)
+
+        assert response.status_code == 429
+    finally:
+        limiter._headers_enabled = original_headers_enabled
+        _restore_limiter(original_storage)
