@@ -88,6 +88,15 @@ def login_user(db: Session, login_data: UserLogin):
 
     return TokenOut(access_token=token)
 
+def create_access_token(user: User) -> str:
+    payload = {
+        "sub": str(user.user_id),
+        "ver": user.auth_version,
+        "role": user.role,
+        "exp": datetime.now(timezone.utc) + timedelta(hours=24),
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
 def get_current_user(
         request: Request,
         credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -281,4 +290,33 @@ def reset_password(db: Session, raw_token: str, new_password: str, now: datetime
         client_name=user.first_name
     )
 
+    return user
+
+
+def change_password(db: Session, user: User, current_password: str, new_password: str) -> User:
+    if user.password_hash is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Contul nu are o parolă setată",
+        )
+
+    try:
+        ph.verify(user.password_hash, current_password)
+    except VerifyMismatchError:
+        raise HTTPException(
+            status_code=400,
+            detail="Parola curentă este incorectă",
+        )
+
+    user.password_hash = ph.hash(new_password)
+    user.auth_version += 1
+    db.commit()
+    db.refresh(user)
+
+    send_password_change_email(
+        to_email=user.email,
+        client_name=user.first_name,
+    )
+
+    return user
     return user

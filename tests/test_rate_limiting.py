@@ -6,6 +6,7 @@ from backend.limiter import user_limiter, user_or_ip, limiter, Limiter
 from backend.limiter import email_key
 from datetime import datetime, timedelta, timezone
 import jwt
+import uuid
 from argon2 import PasswordHasher
 from backend.config.config import SECRET_KEY
 from backend.models.users import User
@@ -23,6 +24,29 @@ def _activate_memory_limiter():
 def _restore_limiter(original_storage):
     limiter.enabled = False
     limiter._storage = original_storage
+
+def test_register_with_limiter_enabled_returns_201(client, monkeypatch):
+    monkeypatch.setattr(
+        "backend.services.users.send_email_verification_email",
+        lambda *args, **kwargs: None,
+    )
+
+    original_storage = _activate_memory_limiter()
+
+    try:
+        response = client.post(
+            "/api/users/register",
+            json={
+                "email": f"register-{uuid.uuid4().hex[:8]}@example.com",
+                "password": "Parola123!",
+                "first_name": "Test",
+                "last_name": "User",
+            },
+        )
+
+        assert response.status_code == 201
+    finally:
+        _restore_limiter(original_storage)
 
 def test_login_rate_limit_returns_429(client):
     original_storage = _activate_memory_limiter()

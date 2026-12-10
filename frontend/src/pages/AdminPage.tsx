@@ -36,10 +36,14 @@ import { ScheduleTab } from '../components/admin/ScheduleTab'
 import { GalleryTab } from '../components/admin/GalleryTab'
 import { ReviewsTab } from '../components/admin/ReviewsTab'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner'
+import { SessionErrorNotice } from '../components/SessionErrorNotice'
+import { useApiErrorHandler } from '../hooks/useApiErrorHandler'
 
 export function AdminPage() {
   const { user, token, loading: authLoading, logout } = useAuth()
   const navigate = useNavigate()
+  const apiError = useApiErrorHandler()
 
   const [activeTab, setActiveTab] = useState<
     'appointments' | 'services' | 'schedule' | 'gallery' | 'reviews'
@@ -62,14 +66,15 @@ export function AdminPage() {
   
 
   useEffect(() => {
-    if (!authLoading) {
-      if (!user) {
-        navigate('/autentificare', { replace: true })
-      } else if (user.role !== 'admin') {
-        navigate('/contul-meu', { replace: true })
-      }
+    if (authLoading) return
+    if (!token) {
+      navigate('/autentificare', { replace: true })
+      return
     }
-  }, [authLoading, user, navigate])
+    if (user && user.role !== 'admin') {
+      navigate('/contul-meu', { replace: true })
+    }
+  }, [authLoading, token, user, navigate])
 
   const openLogoutConfirm = () => {
     setShowLogoutConfirm(true)
@@ -104,11 +109,11 @@ export function AdminPage() {
       setGalleryPhotos(photos)
       setReviews(revs)
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la încărcarea datelor', 'red')
+      showToastMsg(apiError(err, 'Eroare la încărcarea datelor'), 'red')
     } finally {
       setLoadingData(false)
     }
-  }, [token, user?.role, showToastMsg])
+  }, [token, user?.role, showToastMsg, apiError])
 
   useEffect(() => {
     if (token && user?.role === 'admin') {
@@ -129,7 +134,7 @@ export function AdminPage() {
       )
       showToastMsg(`Status actualizat: ${STATUS_LABELS[status]}`, 'green')
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la actualizarea statusului', 'red')
+      showToastMsg(apiError(err, 'Eroare la actualizarea statusului'), 'red')
     }
   }
 
@@ -149,7 +154,7 @@ export function AdminPage() {
       setShowNewAppModal(false)
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la crearea programării', 'red')
+      showToastMsg(apiError(err, 'Eroare la crearea programării'), 'red')
     }
   }
 
@@ -174,7 +179,7 @@ export function AdminPage() {
       }
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la salvarea serviciului', 'red')
+      showToastMsg(apiError(err, 'Eroare la salvarea serviciului'), 'red')
     }
   }
 
@@ -184,7 +189,7 @@ export function AdminPage() {
       await adminUpdateService(token, svc.service_id, { is_active: !svc.is_active })
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la actualizarea serviciului', 'red')
+      showToastMsg(apiError(err, 'Eroare la actualizarea serviciului'), 'red')
     }
   }
 
@@ -195,7 +200,7 @@ export function AdminPage() {
       showToastMsg('Interval de lucru adăugat!', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la adăugarea intervalului', 'red')
+      showToastMsg(apiError(err, 'Eroare la adăugarea intervalului'), 'red')
     }
   }
 
@@ -206,7 +211,7 @@ export function AdminPage() {
       showToastMsg('Interval șters.', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la ștergere', 'red')
+      showToastMsg(apiError(err, 'Eroare la ștergere'), 'red')
     }
   }
 
@@ -221,7 +226,7 @@ export function AdminPage() {
       showToastMsg('Perioadă blocată adăugată!', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la blocarea perioadei', 'red')
+      showToastMsg(apiError(err, 'Eroare la blocarea perioadei'), 'red')
     }
   }
 
@@ -232,7 +237,7 @@ export function AdminPage() {
       showToastMsg('Perioadă blocată ștearsă.', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la ștergere', 'red')
+      showToastMsg(apiError(err, 'Eroare la ștergerea perioadei blocate'), 'red')
     }
   }
 
@@ -243,7 +248,7 @@ export function AdminPage() {
       showToastMsg('Fotografie adăugată în galerie!', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la încărcarea fotografiei', 'red')
+      showToastMsg(apiError(err, 'Eroare la încărcarea fotografiei'), 'red')
     }
   }
 
@@ -255,7 +260,7 @@ export function AdminPage() {
       showToastMsg('Fotografie ștearsă.', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la ștergerea fotografiei', 'red')
+      showToastMsg(apiError(err, 'Eroare la ștergerea fotografiei'), 'red')
     }
   }
 
@@ -266,11 +271,29 @@ export function AdminPage() {
       showToastMsg(status === 'approved' ? 'Recenzie aprobată!' : 'Recenzie respinsă.', 'green')
       loadAllAdminData()
     } catch (err: unknown) {
-      showToastMsg(err instanceof Error ? err.message : 'Eroare la actualizarea recenziei', 'red')
+      showToastMsg(apiError(err, 'Eroare la actualizarea recenziei'), 'red')
     }
   }
 
-  if (authLoading || !user || user.role !== 'admin') {
+  if (authLoading) {
+    return (
+      <div style={{ minHeight: '100vh', background: 'var(--cream)', padding: '60px' }}>
+        <p className="loading-text">Se verifică permisiunile...</p>
+      </div>
+    )
+  }
+
+  if (!user) {
+    return (
+      <div style={{ minHeight: '100vh', background: 'var(--cream)', padding: '60px' }}>
+        <div style={{ maxWidth: '720px', margin: '0 auto' }}>
+          <SessionErrorNotice />
+        </div>
+      </div>
+    )
+  }
+
+  if (user.role !== 'admin') {
     return (
       <div style={{ minHeight: '100vh', background: 'var(--cream)', padding: '60px' }}>
         <p className="loading-text">Se verifică permisiunile...</p>
@@ -352,6 +375,8 @@ export function AdminPage() {
 
       {/* MAIN CONTENT */}
       <div className="admin-content">
+        <UnverifiedEmailBanner />
+        <SessionErrorNotice />
         {activeTab === 'appointments' && (
           <AppointmentsTab
             appointments={appointments}

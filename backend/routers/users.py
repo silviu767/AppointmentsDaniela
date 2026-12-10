@@ -1,7 +1,17 @@
-from  fastapi import APIRouter, Depends, Request
+from  fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 from backend.database import get_db
-from backend.schemas.users import UserCreate, UserOut, UserLogin, TokenOut, EmailVerificationRequest, PasswordForgotRequest, PasswordResetRequest
+from backend.schemas.users import (
+    UserCreate,
+    UserOut,
+    UserLogin,
+    TokenOut,
+    EmailVerificationRequest,
+    PasswordForgotRequest,
+    PasswordResetRequest,
+    PasswordChangeRequest,
+    PasswordChangeResponse,
+)
 from backend.services import users as users_service
 from backend.limiter import limiter, email_key
 from datetime import datetime, timezone
@@ -18,7 +28,7 @@ router = APIRouter(prefix="/api/users",
              )
 @limiter.limit("5/minute")
 
-def post_users(request: Request, user_data: UserCreate, db: Session = Depends(get_db)):
+def post_users(request: Request, response: Response, user_data: UserCreate, db: Session = Depends(get_db)):
     return users_service.register_user(db, user_data)
 
 @router.post("/login",
@@ -26,7 +36,7 @@ def post_users(request: Request, user_data: UserCreate, db: Session = Depends(ge
 
 @limiter.limit("5/minute")
 
-def login(request: Request, user_data: UserLogin, db: Session = Depends(get_db)):
+def login(request: Request, response: Response, user_data: UserLogin, db: Session = Depends(get_db)):
     if limiter.enabled:
          key = email_key(str(user_data.email))
          limit_item = parse("10/15 minutes")
@@ -49,7 +59,7 @@ def get_me(current_user = Depends(users_service.get_current_user)):
 @router.post("/email/verify", response_model=UserOut)
 @limiter.limit("10/hour")
 
-def verify_email(request: Request, payload: EmailVerificationRequest, db: Session = Depends(get_db)):
+def verify_email(request: Request, response: Response, payload: EmailVerificationRequest, db: Session = Depends(get_db)):
     return users_service.verify_user_email(
         db=db,
         raw_token=payload.token,
@@ -60,6 +70,7 @@ def verify_email(request: Request, payload: EmailVerificationRequest, db: Sessio
 @limiter.limit("5/hour")
 def resend_verification_email(
     request: Request,
+    response: Response,
     db: Session =  Depends(get_db),
     current_user: User = Depends(users_service.get_current_user),
 ):
@@ -69,6 +80,7 @@ def resend_verification_email(
 @limiter.limit("5/hour")
 def forgot_password(
     request: Request,
+    response: Response,
     payload: PasswordForgotRequest,
     db: Session = Depends(get_db)
 ):
@@ -100,6 +112,7 @@ def forgot_password(
 
 def reset_password(
     request: Request,
+    response: Response,
     payload: PasswordResetRequest,
     db: Session = Depends(get_db),
 ):
@@ -114,4 +127,26 @@ def reset_password(
     return JSONResponse(
         status_code=200,
         content={"detail": "Parola a fost schimbata cu succes!"}
+    )
+
+@router.post("/password/change", response_model=PasswordChangeResponse)
+@limiter.limit("10/hour")
+def change_password(
+    request: Request,
+    response: Response,
+    payload: PasswordChangeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(users_service.get_current_user),
+):
+    user = users_service.change_password(
+        db=db,
+        user=current_user,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+    )
+
+    token = users_service.create_access_token(user)
+    return PasswordChangeResponse(
+        detail="Parola a fost schimbata cu succes!",
+        access_token=token,
     )

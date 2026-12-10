@@ -1,9 +1,10 @@
 import { useState, useEffect, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
+import { getApiErrorMessage } from '../api/client'
 
 export function AuthPage() {
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -63,7 +64,7 @@ export function AuthPage() {
         }
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error')
+      setError(getApiErrorMessage(err, 'Autentificarea a eșuat. Încearcă din nou.'))
     } finally {
       setLoading(false)
     }
@@ -230,6 +231,17 @@ export function AuthPage() {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
+
+            {mode === 'login' && (
+              <div style={{ textAlign: 'right', marginTop: '-8px', marginBottom: '18px' }}>
+                <Link
+                  to="/parola-uitata"
+                  style={{ color: 'var(--roz)', fontSize: '13.5px' }}
+                >
+                  {a.forgotPassword}
+                </Link>
+              </div>
+            )}
 
             <button type="submit" className="btn-confirma" disabled={loading}>
               {loading ? a.processing : mode === 'login' ? 'Log In' : 'Sign Up'}
