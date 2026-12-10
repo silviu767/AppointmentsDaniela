@@ -33,3 +33,15 @@ if STORAGE_BACKEND not in ["local", "s3"]:
     raise RuntimeError("STORAGE_BACKEND invalid ! trebue sa fie local sau s3")
 if STORAGE_BACKEND  == "s3" and not all ([S3_ENDPOINT_URL, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET_NAME, CDN_BASE_URL]):
     raise RuntimeError("Configuratia S3/CDN este inclompleta pentru STORAGE_BACKEND = 's3' !")
+
+MAX_UPLOAD_FILE_SIZE = 5 * 1024 * 1024
+MAX_UPLOAD_REQUEST_SIZE = 6 * 1024 * 1024
+
+UPLOAD_LIMITED_PATHS = frozenset({
+    "/api/admin/photos",
+    "/api/reviews",
+})
+
+MAX_MULTIPART_PART_SIZE = 6 * 1024 * 1024
+UPLOAD_FORM_MAX_FILES = 1
+UPLOAD_FORM_MAX_FIELDS = 16

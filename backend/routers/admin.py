@@ -16,9 +16,11 @@ from backend.schemas.reviews import ReviewOut, ReviewStatusUpdate
 from backend.services import reviews as reviews_services
 from backend.services.email import send_appointment_confirmed_email, send_appointment_cancelled_by_admin_email
 from backend.repositories import users as users_repository
+from backend.upload_limits import LimitedMultipartRoute
 
 router = APIRouter(prefix="/api/admin",
                    tags=["Admin"],
+                   route_class=LimitedMultipartRoute,
                    dependencies= [Depends(user_service.get_current_admin)])
 
 @router.get("/appointments",

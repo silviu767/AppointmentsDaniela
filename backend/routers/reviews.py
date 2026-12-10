@@ -18,9 +18,11 @@ from backend.services import reviews as reviews_services
 from backend.services import users as users_services
 from backend.services.email import send_admin_new_review_email
 from backend.limiter import user_limiter
+from backend.upload_limits import LimitedMultipartRoute
 
 router = APIRouter(prefix="/api/reviews",
-                   tags=["Reviews"])
+                   tags=["Reviews"],
+                   route_class=LimitedMultipartRoute,)
 
 
 @router.get("",
