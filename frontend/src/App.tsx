@@ -11,12 +11,14 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
+import { BookingAuthProvider } from './context/BookingAuthContext'
 
 export function App() {
   return (
     <LanguageProvider>
       <AuthProvider>
         <BrowserRouter>
+         <BookingAuthProvider>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/programare" element={<BookingPage />} />
@@ -30,6 +32,7 @@ export function App() {
             <Route path="/schimba-parola" element={<ChangePasswordPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </BookingAuthProvider>
         </BrowserRouter>
       </AuthProvider>
     </LanguageProvider>

@@ -1,6 +1,6 @@
 import heroImg from '../assets/heroimage.png'
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { getServices, getPhotos, getApprovedReviews, resolveImageUrl } from '../api/client'
@@ -10,6 +10,7 @@ import {
   translateServiceDesc,
 } from '../context/LanguageContext'
 import type { Service, Photo, Review } from '../types'
+import { useBookingAuth } from '../context/BookingAuthContext'
 
 const FALLBACK_GALLERY = [
   { id: 1, className: 'gi-1', label: 'Nail Art Floral' },
@@ -28,12 +29,12 @@ function formatPrice(price: string | number): string {
 
 export function HomePage() {
   const { lang, t, locale } = useLanguage()
+  const {requireAuthForBooking} = useBookingAuth()
   const [services, setServices] = useState<Service[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
   const [reviews, setReviews] = useState<Review[]>([])
   const [visibleReviewsCount, setVisibleReviewsCount] = useState<number>(3)
   const location = useLocation()
-  const navigate = useNavigate()
 
   useEffect(() => {
     getServices()
@@ -88,9 +89,11 @@ export function HomePage() {
             <em>{t.hero.titleLine2}</em>
           </h1>
           <div className="hero-actions">
-            <Link to="/programare" className="btn-book">
-              {t.hero.bookBtn}
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <button type="button" className="btn-book"
+                onClick={() => requireAuthForBooking('/programare')}
+              >
+                {t.hero.bookBtn}
+                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path
                   d="M3 8h10M9 4l4 4-4 4"
                   stroke="currentColor"
@@ -99,7 +102,7 @@ export function HomePage() {
                   strokeLinejoin="round"
                 />
               </svg>
-            </Link>
+                  </button>
             <a href="#servicii" className="btn-discover">
               {t.hero.discoverBtn}
             </a>
@@ -173,7 +176,7 @@ export function HomePage() {
                     <button
                       type="button"
                       className="svc-link"
-                      onClick={() => navigate(`/programare?service_id=${svc.service_id}`)}
+                      onClick={() => requireAuthForBooking(`/programare?service_id=${svc.service_id}`)}
                     >
                       {t.home.bookService}
                       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -328,18 +331,20 @@ export function HomePage() {
             <em>{t.home.ctaTitleLine2}</em>
           </h2>
           <p>{t.home.ctaDesc}</p>
-          <Link to="/programare" className="btn-cta-main">
-            {t.home.ctaBtn}
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-              <path
-                d="M3 9h12M10 4l5 5-5 5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </Link>
+           <button type="button" className="btn-book"
+                onClick={() => requireAuthForBooking('/programare')}
+              >
+                {t.hero.bookBtn}
+                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M3 8h10M9 4l4 4-4 4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+                  </button>
         </div>
         <div className="cta-decor">
           <div className="cta-circle cc1"></div>
