@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../context/LanguageContext'
+import { useBookingAuth } from '../context/BookingAuthContext'
 
 export function Footer({ minimal = false }: { minimal?: boolean }) {
   const { t } = useLanguage()
+  const {requireAuthForBooking} = useBookingAuth()
 
   if (minimal) {
     return (
@@ -86,7 +88,14 @@ export function Footer({ minimal = false }: { minimal?: boolean }) {
             <h5>{t.footer.navigation}</h5>
             <a href="/#servicii">{t.nav.services}</a>
             <a href="/#galerie">{t.nav.gallery}</a>
-            <Link to="/programare">{t.footer.onlineBooking}</Link>
+            <button
+                type="button"
+                className="footer-link-button"
+                onClick={() => requireAuthForBooking('/programare')}
+              >
+                {t.footer.onlineBooking}
+              </button>
+
             <Link to="/autentificare">Log In / Sign Up</Link>
           </div>
 
@@ -118,9 +127,14 @@ export function Footer({ minimal = false }: { minimal?: boolean }) {
             {t.footer.privacy}
           </Link>
         </p>
-        <Link to="/programare" className="footer-cta">
+        <button
+          type="button"
+          className="footer-cta footer-cta-button"
+          onClick={() => requireAuthForBooking('/programare')}
+        >
           {t.footer.bookCta}
-        </Link>
+        </button>
+
       </div>
     </footer>
   )

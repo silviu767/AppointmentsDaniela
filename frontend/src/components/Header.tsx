@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage, type Lang } from '../context/LanguageContext'
 import { ConfirmDialog } from './ConfirmDialog'
-
+import { useBookingAuth } from '../context/BookingAuthContext'
 const LANGS: { code: Lang; label: string; full: string }[] = [
   { code: 'ro', label: 'RO', full: 'Română' },
   { code: 'fr', label: 'FR', full: 'Français' },
@@ -19,6 +19,7 @@ export function Header() {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
 
   const { user, logout } = useAuth()
+  const {requireAuthForBooking} = useBookingAuth()
   const { lang, setLang, t } = useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
@@ -230,18 +231,17 @@ export function Header() {
           </div>
 
           {location.pathname !== '/programare' && (
-            <Link to="/programare" className="nav-cta">
-              <span>{t.nav.book}</span>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path
-                  d="M2 7h10M8 3l4 4-4 4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </Link>
+            <button
+                type="button"
+                className="nav-cta"
+                onClick={() => requireAuthForBooking('/programare')}
+              >
+                <span>{t.nav.book}</span>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+
           )}
         </nav>
 
@@ -348,9 +348,17 @@ export function Header() {
             Log In / Sign Up
           </Link>
         )}
-        <Link to="/programare" className="mobile-cta" onClick={closeMobile}>
-          {t.nav.bookNow}
-        </Link>
+        <button
+          type="button"
+          className="nav-cta"
+          onClick={() => requireAuthForBooking('/programare')}
+        >
+          <span>{t.nav.book}</span>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+
       </div>
         {showLogoutConfirm && (
           <ConfirmDialog

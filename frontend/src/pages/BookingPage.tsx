@@ -14,12 +14,13 @@ import { StepClientDetails } from '../components/booking/StepClientDetails'
 import { StepBookingSuccess } from '../components/booking/StepBookingSuccess'
 import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner'
 import { SessionErrorNotice } from '../components/SessionErrorNotice'
+import { BookingAuthGate } from '../components/auth/BookingAuthGate'
 
 export function BookingPage() {
   const [searchParams] = useSearchParams()
   const preselectedId = searchParams.get('service_id')
 
-  const { user, token, login, register, refreshUser } = useAuth()
+  const { user, token, refreshUser } = useAuth()
   const { t } = useLanguage()
   const b = t.booking
   const apiError = useApiErrorHandler()
@@ -40,13 +41,6 @@ export function BookingPage() {
   const [loadingSlots, setLoadingSlots] = useState<boolean>(false)
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null)
 
-  // Step 3 Auth / Booking state
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('register')
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [notes, setNotes] = useState('')
   const [honeypot, setHoneypot] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -93,12 +87,12 @@ export function BookingPage() {
       .finally(() => {
         if (!cancelled) setLoadingServices(false)
       })
+
     return () => {
       cancelled = true
     }
   }, [preselectedId, b.noActiveServices, apiError, t.booking.restoringDraft])
 
-  // După confirmarea emailului într-un alt tab, actualizăm utilizatorul la revenire.
   useEffect(() => {
     if (!token) return
 
@@ -116,8 +110,6 @@ export function BookingPage() {
     }
   }, [token, refreshUser])
 
-  // Reverificăm ora restaurată o singură dată; dacă a fost ocupată,
-  // păstrăm serviciul și data și trimitem utilizatorul la calendar.
   useEffect(() => {
     if (!isRestoringDraft || !selectedService || !selectedDateKey) return
 
@@ -232,6 +224,7 @@ export function BookingPage() {
       slotStart: '',
       notes,
     })
+
     try {
       const available = await getAvailableSlots(selectedService.service_id, key)
       setSlots(available)
@@ -254,81 +247,19 @@ export function BookingPage() {
     setVerificationMessage(null)
     setSubmitting(true)
 
-    if (selectedService && selectedSlot) {
-      saveBookingDraft({
-        serviceId: selectedService.service_id,
-        dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
-        slotStart: selectedSlot.starts_at,
-        notes,
-      })
-    }
+    saveBookingDraft({
+      serviceId: selectedService.service_id,
+      dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
+      slotStart: selectedSlot.starts_at,
+      notes,
+    })
 
     try {
-      let activeToken = token
+      if (!user || !token) {
+        throw new Error(b.errAuthFailed)
+      }
 
-      if (!user || !activeToken) {
-        if (authMode === 'register') {
-          if (!firstName.trim() || !lastName.trim()) {
-            throw new Error(b.errName)
-          }
-          if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-            throw new Error(b.errEmail)
-          }
-          if (password.length < 8) {
-            throw new Error(b.errPass)
-          }
-          const registeredUser = await register({
-            email: email.trim(),
-            password,
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
-            phone: phone.trim() || undefined,
-          })
-          if (!registeredUser.email_verified) {
-            if (selectedService && selectedSlot) {
-              saveBookingDraft({
-                serviceId: selectedService.service_id,
-                dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
-                slotStart: selectedSlot.starts_at,
-                notes,
-                email: email.trim(),
-              })
-            }
-            setVerificationMessage(
-              t.authPages.emailVerification.verifyBeforeBooking,
-            )
-            setDraftMessage(null)
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-            return
-          }
-          activeToken = localStorage.getItem('dn_auth_token')
-        } else {
-          if (!email.trim() || !password) {
-            throw new Error(b.errLoginFields)
-          }
-          const loggedUser = await login(email.trim(), password)
-
-          if (!loggedUser.email_verified) {
-            if (selectedService && selectedSlot) {
-              saveBookingDraft({
-                serviceId: selectedService.service_id,
-                dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
-                slotStart: selectedSlot.starts_at,
-                notes,
-                email: email.trim(),
-              })
-            }
-            setVerificationMessage(
-              t.authPages.emailVerification.verifyBeforeBooking,
-            )
-            setDraftMessage(null)
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-            return
-          }
-
-          activeToken = localStorage.getItem('dn_auth_token')
-        }
-      } else if (!user.email_verified) {
+      if (!user.email_verified) {
         saveBookingDraft({
           serviceId: selectedService.service_id,
           dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
@@ -342,16 +273,13 @@ export function BookingPage() {
         return
       }
 
-      if (!activeToken) {
-        throw new Error(b.errAuthFailed)
-      }
-
       await createAppointment(
-        activeToken,
+        token,
         selectedService.service_id,
         selectedSlot.starts_at,
-        notes.trim() || undefined
+        notes.trim() || undefined,
       )
+
       clearBookingDraft()
       setDraftMessage(null)
       setVerificationMessage(null)
@@ -417,7 +345,6 @@ export function BookingPage() {
           <p className="loading-text">{t.booking.restoringDraft}</p>
         )}
 
-        {/* Progress Bar */}
         <div className="steps-bar">
           {b.steps.map((label, i) => {
             const nr = i + 1
@@ -431,13 +358,14 @@ export function BookingPage() {
                   </div>
                   <div className={`step-label ${isActiv ? 'activ' : ''}`}>{label}</div>
                 </div>
-                {i < b.steps.length - 1 && <div className={`step-line ${isDone ? 'done' : ''}`}></div>}
+                {i < b.steps.length - 1 && (
+                  <div className={`step-line ${isDone ? 'done' : ''}`}></div>
+                )}
               </div>
             )
           })}
         </div>
 
-        {/* Dynamic Content Card */}
         <div className="pg-card">
           {errorMsg && (
             <div
@@ -465,97 +393,86 @@ export function BookingPage() {
             </div>
           )}
 
-          {pas === 1 && (
-            <StepServiceSelect
-              services={services}
-              loading={loadingServices}
-              onSelectService={(s) => {
-                setSelectedService(s)
-                setSelectedDateKey(null)
-                setSelectedSlot(null)
-                setErrorMsg(null)
-                setPas(2)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
-              }}
-            />
-          )}
-
-          {pas === 2 && selectedService && (
-            <StepDateAndSlot
-              selectedService={selectedService}
-              calAn={calAn}
-              calLuna={calLuna}
-              selectedDateKey={selectedDateKey}
-              selectedDateLabel={selectedDateLabel}
-              slots={slots}
-              loadingSlots={loadingSlots}
-              selectedSlot={selectedSlot}
-              onBack={() => {
-                setPas(1)
-                setErrorMsg(null)
-              }}
-              onChangeMonth={schimbaLuna}
-              onSelectDay={handleSelectZi}
-              onSelectSlot={(slot) => {
-                setSelectedSlot(slot)
-                setErrorMsg(null)
-                if (selectedService && selectedDateKey) {
-                  saveBookingDraft({
-                    serviceId: selectedService.service_id,
-                    dateKey: selectedDateKey,
-                    slotStart: slot.starts_at,
-                    notes,
-                  })
-                }
-                setTimeout(() => {
-                  setPas(3)
+          <BookingAuthGate>
+            {pas === 1 && (
+              <StepServiceSelect
+                services={services}
+                loading={loadingServices}
+                onSelectService={(s) => {
+                  setSelectedService(s)
+                  setSelectedDateKey(null)
+                  setSelectedSlot(null)
+                  setErrorMsg(null)
+                  setPas(2)
                   window.scrollTo({ top: 0, behavior: 'smooth' })
-                }, 200)
-              }}
-            />
-          )}
+                }}
+              />
+            )}
 
-          {pas === 3 && selectedService && selectedSlot && (
-            <StepClientDetails
-              selectedService={selectedService}
-              selectedSlot={selectedSlot}
-              selectedDateLabel={selectedDateLabel}
-              user={user}
-              authMode={authMode}
-              setAuthMode={setAuthMode}
-              firstName={firstName}
-              setFirstName={setFirstName}
-              lastName={lastName}
-              setLastName={setLastName}
-              phone={phone}
-              setPhone={setPhone}
-              email={email}
-              setEmail={setEmail}
-              password={password}
-              setPassword={setPassword}
-              notes={notes}
-              setNotes={setNotes}
-              honeypot={honeypot}
-              setHoneypot={setHoneypot}
-              submitting={submitting}
-              onBack={() => {
-                setPas(2)
-                setErrorMsg(null)
-              }}
-              onClearError={() => setErrorMsg(null)}
-              onConfirm={handleConfirmBooking}
-            />
-          )}
+            {pas === 2 && selectedService && (
+              <StepDateAndSlot
+                selectedService={selectedService}
+                calAn={calAn}
+                calLuna={calLuna}
+                selectedDateKey={selectedDateKey}
+                selectedDateLabel={selectedDateLabel}
+                slots={slots}
+                loadingSlots={loadingSlots}
+                selectedSlot={selectedSlot}
+                onBack={() => {
+                  setPas(1)
+                  setErrorMsg(null)
+                }}
+                onChangeMonth={schimbaLuna}
+                onSelectDay={handleSelectZi}
+                onSelectSlot={(slot) => {
+                  setSelectedSlot(slot)
+                  setErrorMsg(null)
+                  if (selectedService && selectedDateKey) {
+                    saveBookingDraft({
+                      serviceId: selectedService.service_id,
+                      dateKey: selectedDateKey,
+                      slotStart: slot.starts_at,
+                      notes,
+                    })
+                  }
+                  setTimeout(() => {
+                    setPas(3)
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }, 200)
+                }}
+              />
+            )}
 
-          {pas === 4 && selectedService && selectedSlot && (
-            <StepBookingSuccess
-              selectedService={selectedService}
-              selectedSlot={selectedSlot}
-              selectedDateLabel={selectedDateLabel}
-              clientDisplayName={user?.first_name || firstName}
-              onReset={resetApp}
-            />
-          )}
+            {pas === 3 && selectedService && selectedSlot && user && (
+              <StepClientDetails
+                selectedService={selectedService}
+                selectedSlot={selectedSlot}
+                selectedDateLabel={selectedDateLabel}
+                user={user}
+                notes={notes}
+                setNotes={setNotes}
+                honeypot={honeypot}
+                setHoneypot={setHoneypot}
+                submitting={submitting}
+                onBack={() => {
+                  setPas(2)
+                  setErrorMsg(null)
+                }}
+                onConfirm={handleConfirmBooking}
+              />
+            )}
+
+            {pas === 4 && selectedService && selectedSlot && (
+              <StepBookingSuccess
+                selectedService={selectedService}
+                selectedSlot={selectedSlot}
+                selectedDateLabel={selectedDateLabel}
+                clientDisplayName={user?.first_name || ''}
+                onReset={resetApp}
+              />
+            )}
+          </BookingAuthGate>
         </div>
       </main>
 
