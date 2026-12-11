@@ -1,3 +1,4 @@
+
 import type {
   Service,
   AdminService,
@@ -10,9 +11,51 @@ import type {
   WorkingHour,
   BlockedPeriod,
 } from '../types'
-
 export const BACKEND_ORIGIN = import.meta.env.VITE_API_ORIGIN || 'http://localhost:8000'
 export const API_BASE_URL = `${BACKEND_ORIGIN}/api`
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly retryAfter: number | null
+
+  constructor(message: string, status: number, retryAfter: number | null = null) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.retryAfter = retryAfter
+  }
+}
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiError)) {
+    if (error instanceof TypeError) {
+      return `Nu am putut contacta serverul (${BACKEND_ORIGIN}). Verifică dacă backend-ul rulează și dacă ai deschis aplicația la http://localhost:5173.`
+    }
+    return error instanceof Error ? error.message : fallback
+  }
+
+  if (error.status === 403) {
+    return error.message || 'Nu ai permisiunea necesară pentru această acțiune.'
+  }
+  if (error.status === 429) {
+    const wait = error.retryAfter
+      ? error.retryAfter < 60
+        ? ` Reîncearcă peste ${error.retryAfter} secunde.`
+        : ` Reîncearcă peste ${Math.ceil(error.retryAfter / 60)} minute.`
+      : ' Reîncearcă mai târziu.'
+    return `${error.message || 'Prea multe cereri.'}${wait}`
+  }
+  return error.message || fallback
+}
+
+function parseRetryAfter(value: string | null): number | null {
+  if(!value) return null
+
+  const seconds = Number(value)
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds): null
+}
+
+
 
 export function resolveImageUrl(url: string | null | undefined): string {
   if (!url) return ''
@@ -39,8 +82,10 @@ export async function fetchProtectedPhotoUrl(
 async function handleResponse<T>(response: Response, fallbackMsg: string): Promise<T> {
   if (!response.ok) {
     let detail = fallbackMsg
+
     try {
       const data = await response.json()
+
       if (typeof data?.detail === 'string') {
         detail = data.detail
       } else if (Array.isArray(data?.detail) && data.detail[0]?.msg) {
@@ -49,7 +94,11 @@ async function handleResponse<T>(response: Response, fallbackMsg: string): Promi
     } catch {
       // ignore json parse errors
     }
-    throw new Error(detail)
+    throw new ApiError(
+      detail,
+      response.status,
+      parseRetryAfter(response.headers.get('retry-after')),
+    )
   }
   if (response.status === 204) {
     return undefined as T
@@ -113,8 +162,68 @@ export async function getCurrentUser(token: string): Promise<User> {
   })
   return handleResponse<User>(res, 'Sesiune expirată')
 }
+export async function verifyEmail(token: string): Promise<User> {
+  const res = await fetch(`${API_BASE_URL}/users/email/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  })
+  return handleResponse<User>(res, 'Nu am putut confirma adresa de email')
+}
 
-// ===== CLIENT APPOINTMENTS, PHOTOS & REVIEWS =====
+export async function resendVerificationEmail(token: string): Promise<User> {
+  const res = await fetch(`${API_BASE_URL}/users/email/resend`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  return handleResponse<User>(res, 'Nu am putut retrimite emailul de confirmare')
+}
+
+export async function forgotPassword(email: string): Promise<{ detail: string }> {
+  const res = await fetch(`${API_BASE_URL}/users/password/forgot`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  return handleResponse<{ detail: string }>(
+    res,
+    'Nu am putut trimite emailul de resetare',
+  )
+}
+
+export async function resetPassword(
+  token: string,
+  newPassword: string,
+): Promise<{ detail: string }> {
+  const res = await fetch(`${API_BASE_URL}/users/password/reset`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  })
+  return handleResponse<{ detail: string }>(res, 'Nu am putut schimba parola')
+}
+
+export async function changePassword(
+  token: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ detail: string; access_token: string; token_type: string }> {
+  const res = await fetch(`${API_BASE_URL}/users/password/change`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  })
+  return handleResponse<{ detail: string; access_token: string; token_type: string }>(
+    res,
+    'Nu am putut schimba parola',
+  )
+}
 
 export async function createAppointment(
   token: string,

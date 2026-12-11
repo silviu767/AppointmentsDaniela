@@ -1,28 +1,35 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { getServices, getAvailableSlots, createAppointment } from '../api/client'
+import { useApiErrorHandler } from '../hooks/useApiErrorHandler'
+import { clearBookingDraft, loadBookingDraft, saveBookingDraft } from '../utils/bookingDraft'
 import type { Service, Slot } from '../types'
 import { StepServiceSelect } from '../components/booking/StepServiceSelect'
 import { StepDateAndSlot } from '../components/booking/StepDateAndSlot'
 import { StepClientDetails } from '../components/booking/StepClientDetails'
 import { StepBookingSuccess } from '../components/booking/StepBookingSuccess'
+import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner'
+import { SessionErrorNotice } from '../components/SessionErrorNotice'
 
 export function BookingPage() {
   const [searchParams] = useSearchParams()
   const preselectedId = searchParams.get('service_id')
 
-  const { user, token, login, register } = useAuth()
+  const { user, token, login, register, refreshUser } = useAuth()
   const { t } = useLanguage()
   const b = t.booking
+  const apiError = useApiErrorHandler()
 
   const [pas, setPas] = useState<number>(1)
   const [services, setServices] = useState<Service[]>([])
   const [loadingServices, setLoadingServices] = useState<boolean>(true)
   const [selectedService, setSelectedService] = useState<Service | null>(null)
+  const [draftMessage, setDraftMessage] = useState<string | null>(null)
+  const [isRestoringDraft, setIsRestoringDraft] = useState(false)
 
   const azi = new Date()
   const [calAn, setCalAn] = useState<number>(azi.getFullYear())
@@ -44,6 +51,8 @@ export function BookingPage() {
   const [honeypot, setHoneypot] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [verificationMessage, setVerificationMessage] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   useEffect(() => {
     let cancelled = false
@@ -51,6 +60,23 @@ export function BookingPage() {
       .then((data) => {
         if (cancelled) return
         setServices(data)
+
+        const draft = loadBookingDraft()
+        if (draft) {
+          const found = data.find((s) => s.service_id === draft.serviceId)
+          if (found) {
+            const [year, month] = draft.dateKey.split('-').map(Number)
+            setSelectedService(found)
+            setSelectedDateKey(draft.dateKey)
+            setNotes(draft.notes)
+            setCalAn(year)
+            setCalLuna(month - 1)
+            setIsRestoringDraft(true)
+            return
+          }
+          clearBookingDraft()
+        }
+
         if (preselectedId) {
           const found = data.find((s) => String(s.service_id) === preselectedId)
           if (found) {
@@ -61,7 +87,7 @@ export function BookingPage() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setErrorMsg(err.message || b.noActiveServices)
+          setErrorMsg(apiError(err, b.noActiveServices))
         }
       })
       .finally(() => {
@@ -70,7 +96,108 @@ export function BookingPage() {
     return () => {
       cancelled = true
     }
-  }, [preselectedId, b.noActiveServices])
+  }, [preselectedId, b.noActiveServices, apiError, t.booking.restoringDraft])
+
+  // După confirmarea emailului într-un alt tab, actualizăm utilizatorul la revenire.
+  useEffect(() => {
+    if (!token) return
+
+    const refresh = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshUser().catch(() => undefined)
+      }
+    }
+
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [token, refreshUser])
+
+  // Reverificăm ora restaurată o singură dată; dacă a fost ocupată,
+  // păstrăm serviciul și data și trimitem utilizatorul la calendar.
+  useEffect(() => {
+    if (!isRestoringDraft || !selectedService || !selectedDateKey) return
+
+    const draft = loadBookingDraft()
+    if (!draft) {
+      void Promise.resolve().then(() => setIsRestoringDraft(false))
+      return
+    }
+
+    let cancelled = false
+    let timedOut = false
+
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true
+      if (!cancelled) {
+        setIsRestoringDraft(false)
+        setLoadingSlots(false)
+        setDraftMessage(null)
+        setErrorMsg(t.booking.slotsTimeout)
+        setPas(2)
+      }
+    }, 15000)
+
+    const restoreDraft = async () => {
+      setLoadingSlots(true)
+
+      try {
+        const available = await getAvailableSlots(
+          selectedService.service_id,
+          selectedDateKey,
+        )
+        if (cancelled || timedOut) return
+
+        setSlots(available)
+        const matchingSlot = available.find(
+          (slot) => slot.starts_at === draft.slotStart,
+        )
+
+        if (matchingSlot) {
+          setSelectedSlot(matchingSlot)
+          setPas(3)
+          setDraftMessage(t.booking.draftRestored)
+        } else {
+          setSelectedSlot(null)
+          setPas(2)
+          setDraftMessage(t.booking.slotTaken)
+          setErrorMsg(t.booking.slotTaken)
+        }
+      } catch (err: unknown) {
+        if (!cancelled && !timedOut) {
+          const message = apiError(err, b.noSlots)
+          setErrorMsg(message)
+          setDraftMessage(message)
+          setPas(2)
+        }
+      } finally {
+        window.clearTimeout(timeoutId)
+        if (!cancelled) {
+          setLoadingSlots(false)
+          setIsRestoringDraft(false)
+        }
+      }
+    }
+
+    void restoreDraft()
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timeoutId)
+    }
+  }, [
+    isRestoringDraft,
+    selectedService,
+    selectedDateKey,
+    apiError,
+    b.noSlots,
+    t.booking.draftRestored,
+    t.booking.slotTaken,
+    t.booking.slotsTimeout,
+  ])
 
   const schimbaLuna = (dir: number) => {
     let newLuna = calLuna + dir
@@ -99,12 +226,18 @@ export function BookingPage() {
     setSelectedSlot(null)
     setLoadingSlots(true)
     setErrorMsg(null)
+    saveBookingDraft({
+      serviceId: selectedService.service_id,
+      dateKey: key,
+      slotStart: '',
+      notes,
+    })
     try {
       const available = await getAvailableSlots(selectedService.service_id, key)
       setSlots(available)
     } catch (err: unknown) {
       setSlots([])
-      setErrorMsg(err instanceof Error ? err.message : b.noSlots)
+      setErrorMsg(apiError(err, b.noSlots))
     } finally {
       setLoadingSlots(false)
     }
@@ -118,10 +251,21 @@ export function BookingPage() {
     }
 
     setErrorMsg(null)
+    setVerificationMessage(null)
     setSubmitting(true)
+
+    if (selectedService && selectedSlot) {
+      saveBookingDraft({
+        serviceId: selectedService.service_id,
+        dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
+        slotStart: selectedSlot.starts_at,
+        notes,
+      })
+    }
 
     try {
       let activeToken = token
+
       if (!user || !activeToken) {
         if (authMode === 'register') {
           if (!firstName.trim() || !lastName.trim()) {
@@ -133,21 +277,69 @@ export function BookingPage() {
           if (password.length < 8) {
             throw new Error(b.errPass)
           }
-          await register({
+          const registeredUser = await register({
             email: email.trim(),
             password,
             first_name: firstName.trim(),
             last_name: lastName.trim(),
             phone: phone.trim() || undefined,
           })
+          if (!registeredUser.email_verified) {
+            if (selectedService && selectedSlot) {
+              saveBookingDraft({
+                serviceId: selectedService.service_id,
+                dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
+                slotStart: selectedSlot.starts_at,
+                notes,
+                email: email.trim(),
+              })
+            }
+            setVerificationMessage(
+              t.authPages.emailVerification.verifyBeforeBooking,
+            )
+            setDraftMessage(null)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+            return
+          }
           activeToken = localStorage.getItem('dn_auth_token')
         } else {
           if (!email.trim() || !password) {
             throw new Error(b.errLoginFields)
           }
-          await login(email.trim(), password)
+          const loggedUser = await login(email.trim(), password)
+
+          if (!loggedUser.email_verified) {
+            if (selectedService && selectedSlot) {
+              saveBookingDraft({
+                serviceId: selectedService.service_id,
+                dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
+                slotStart: selectedSlot.starts_at,
+                notes,
+                email: email.trim(),
+              })
+            }
+            setVerificationMessage(
+              t.authPages.emailVerification.verifyBeforeBooking,
+            )
+            setDraftMessage(null)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+            return
+          }
+
           activeToken = localStorage.getItem('dn_auth_token')
         }
+      } else if (!user.email_verified) {
+        saveBookingDraft({
+          serviceId: selectedService.service_id,
+          dateKey: selectedDateKey ?? selectedSlot.starts_at.slice(0, 10),
+          slotStart: selectedSlot.starts_at,
+          notes,
+          email: user.email ?? undefined,
+        })
+        setVerificationMessage(t.authPages.emailVerification.verifyBeforeBooking)
+        setDraftMessage(null)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
       }
 
       if (!activeToken) {
@@ -160,13 +352,28 @@ export function BookingPage() {
         selectedSlot.starts_at,
         notes.trim() || undefined
       )
-      setPas(4)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      clearBookingDraft()
+      setDraftMessage(null)
+      setVerificationMessage(null)
+      navigate('/contul-meu?booking=created', { replace: true })
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : b.errAuthFailed)
+      const message = apiError(err, b.errAuthFailed)
+      setErrorMsg(message)
+      setDraftMessage(message)
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const goToCalendar = () => {
+    setPas(2)
+    setErrorMsg(null)
+    setDraftMessage(t.booking.slotTaken)
+    setSelectedSlot(null)
+    if (selectedService && selectedDateKey) {
+      void handleSelectZi(selectedDateKey)
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const resetApp = () => {
@@ -176,6 +383,10 @@ export function BookingPage() {
     setSelectedSlot(null)
     setNotes('')
     setErrorMsg(null)
+    setVerificationMessage(null)
+    setDraftMessage(null)
+    setIsRestoringDraft(false)
+    clearBookingDraft()
   }
 
   return (
@@ -195,6 +406,16 @@ export function BookingPage() {
           </h1>
           <p className="pg-sub">{b.subtitle}</p>
         </div>
+
+        <UnverifiedEmailBanner
+          notice={verificationMessage || draftMessage || undefined}
+        />
+
+        <SessionErrorNotice />
+
+        {isRestoringDraft && (
+          <p className="loading-text">{t.booking.restoringDraft}</p>
+        )}
 
         {/* Progress Bar */}
         <div className="steps-bar">
@@ -230,7 +451,17 @@ export function BookingPage() {
                 marginBottom: '20px',
               }}
             >
-              {errorMsg}
+              <p style={{ margin: 0 }}>{errorMsg}</p>
+              {pas === 2 && selectedService && (
+                <button
+                  type="button"
+                  className="setup-btn"
+                  onClick={goToCalendar}
+                  style={{ marginTop: '10px' }}
+                >
+                  {t.booking.rebook}
+                </button>
+              )}
             </div>
           )}
 
@@ -268,6 +499,14 @@ export function BookingPage() {
               onSelectSlot={(slot) => {
                 setSelectedSlot(slot)
                 setErrorMsg(null)
+                if (selectedService && selectedDateKey) {
+                  saveBookingDraft({
+                    serviceId: selectedService.service_id,
+                    dateKey: selectedDateKey,
+                    slotStart: slot.starts_at,
+                    notes,
+                  })
+                }
                 setTimeout(() => {
                   setPas(3)
                   window.scrollTo({ top: 0, behavior: 'smooth' })

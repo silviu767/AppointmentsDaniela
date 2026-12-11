@@ -143,3 +143,18 @@ def test_rejected_is_private_again(client, db_session, review_photo, other):
     set_status(db_session, review_id, "rejected")
     assert client.get(content_url(photo_id)).status_code == 401
     assert client.get(content_url(photo_id), headers=other).status_code == 403
+
+def test_unverified_user_cannot_create_review(client, db_session, owner):
+    user, headers = owner
+
+    user.email_verified = False
+    db_session.commit()
+
+    response = client.post(
+        "/api/reviews",
+        headers = headers,
+        data = {"appointment_id": 1,
+                "rating": 5,},
+    )
+
+    assert response.status_code == 403

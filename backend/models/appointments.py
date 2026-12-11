@@ -3,8 +3,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from backend.database import Base
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
-from backend.models.users import User  
-from backend.models.reviews import Review  
+ 
 
 class Appointment(Base):
     __tablename__ = "appointments"

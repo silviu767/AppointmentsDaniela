@@ -1,12 +1,26 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  type ReactNode,
+} from 'react'
 import type { User } from '../types'
-import { getCurrentUser, loginUser, registerUser } from '../api/client'
+import {
+  ApiError,
+  getApiErrorMessage,
+  getCurrentUser,
+  loginUser,
+  registerUser,
+} from '../api/client'
 
 interface AuthContextType {
   user: User | null
   token: string | null
   loading: boolean
+  sessionError: string | null
   login: (email: string, password: string) => Promise<User>
   register: (data: {
     email: string
@@ -17,6 +31,8 @@ interface AuthContextType {
   }) => Promise<User>
   logout: () => void
   refreshUser: () => Promise<void>
+  handleAuthError: (error: unknown) => boolean
+  setSessionToken: (token: string) => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -27,31 +43,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY))
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState<boolean>(!!localStorage.getItem(TOKEN_KEY))
+  const [sessionError, setSessionError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
+
     async function verifySession() {
       if (!token) {
         await Promise.resolve()
         if (!cancelled) {
           setUser(null)
+          setSessionError(null)
           setLoading(false)
         }
         return
       }
+
       try {
         const u = await getCurrentUser(token)
-        if (!cancelled) setUser(u)
-      } catch {
         if (!cancelled) {
-          localStorage.removeItem(TOKEN_KEY)
-          setToken(null)
-          setUser(null)
+          setUser(u)
+          setSessionError(null)
+        }
+      } catch (error: unknown) {
+        // Doar o sesiune invalidă/expirată (401) șterge tokenul.
+        // Erorile de rețea sau 500 nu trebuie să delogheze utilizatorul.
+        if (error instanceof ApiError && error.status === 401) {
+          if (!cancelled) {
+            localStorage.removeItem(TOKEN_KEY)
+            setToken(null)
+            setUser(null)
+            setSessionError(null)
+          }
+        } else if (!cancelled) {
+          setSessionError(
+            getApiErrorMessage(error, 'Nu am putut verifica sesiunea. Încearcă din nou.'),
+          )
         }
       } finally {
         if (!cancelled) setLoading(false)
       }
     }
+
     void verifySession()
     return () => {
       cancelled = true
@@ -62,9 +95,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const res = await loginUser(email, password)
     localStorage.setItem(TOKEN_KEY, res.access_token)
     setToken(res.access_token)
-    const u = await getCurrentUser(res.access_token)
-    setUser(u)
-    return u
+    try {
+      const u = await getCurrentUser(res.access_token)
+      setUser(u)
+      setSessionError(null)
+      return u
+    } catch (error) {
+      // Nu ștergem tokenul decât dacă serverul îl respinge explicit.
+      if (error instanceof ApiError && error.status === 401) {
+        localStorage.removeItem(TOKEN_KEY)
+        setToken(null)
+      }
+      setUser(null)
+      throw error
+    }
   }
 
   const register = async (data: {
@@ -78,20 +122,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return login(data.email, data.password)
   }
 
-  const logout = () => {
+  const setSessionToken = useCallback((newToken: string) => {
+    localStorage.setItem(TOKEN_KEY, newToken)
+    setToken(newToken)
+    setSessionError(null)
+  }, [])
+
+  const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
     setToken(null)
     setUser(null)
-  }
+    setSessionError(null)
+  }, [])
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     if (!token) return
-    const u = await getCurrentUser(token)
-    setUser(u)
-  }
+    try {
+      const u = await getCurrentUser(token)
+      setUser(u)
+      setSessionError(null)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        logout()
+      } else {
+        setSessionError(
+          getApiErrorMessage(error, 'Nu am putut verifica sesiunea. Încearcă din nou.'),
+        )
+      }
+      throw error
+    }
+  }, [token, logout])
+
+  // Returnează true dacă eroarea a însemnat o sesiune invalidă și a fost ștearsă.
+  // 403 înseamnă autentificat, dar fără drepturi (de ex. email neverificat).
+  const handleAuthError = useCallback(
+    (error: unknown): boolean => {
+      if (error instanceof ApiError && error.status === 401) {
+        logout()
+        return true
+      }
+      return false
+    },
+    [logout],
+  )
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, refreshUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        sessionError,
+        login,
+        register,
+        logout,
+        refreshUser,
+        handleAuthError,
+        setSessionToken,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

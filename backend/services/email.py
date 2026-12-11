@@ -4,12 +4,28 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import resend
 from backend.config.config import RESEND_API_KEY, EMAIL_BACKEND
-
+from urllib.parse import quote
+from backend.config.config import RESEND_API_KEY, EMAIL_BACKEND, FRONTEND_URL
 resend.api_key = RESEND_API_KEY
 BUSINESS_TZ = ZoneInfo("Europe/Paris")
 RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "Salon Daniela <onboarding@resend.dev>")
 
+def build_password_reset_url(raw_token: str) -> str:
+    return f"{FRONTEND_URL}/resetare-parola?token={quote(raw_token)}"
 
+def send_password_reset_email(to_email: str, client_name: str, reset_url: str):
+    safe_name = html.escape(client_name)
+    safe_url = html.escape(reset_url, quote=True)
+
+    return send_email(
+        to_email,
+        "Resetare parola - Slon Daniela",
+        (
+            f"Buna {safe_name}! Ai cerut resetarea parolei. "
+            f'<a href="{safe_url}">Apasa aici pentru a alege o parola noua </a>. '
+            f"Linkul este valabil 30 minute. "
+        ),
+    )
 def format_starts_at(starts_at_val: str | datetime) -> str:
     if isinstance(starts_at_val, datetime):
         dt = starts_at_val.astimezone(BUSINESS_TZ) if starts_at_val.tzinfo else starts_at_val
@@ -38,7 +54,10 @@ def send_email(to_email: str, subject: str, html_body: str):
             "html": html_body,
         })
     except Exception as exc:
-        print(f"[EROARE RESEND -> {to_email}] ({exc}). Fallback consola: {subject}: {html_body}")
+       print(
+           f"[EROARE RESEND -> {to_email}] trimitere esuata: "
+           f"{type(exc).__name__}"
+       )
 
 
 def send_appointment_received_email(to_email: str, client_name: str, starts_at_str: str | datetime):
@@ -101,4 +120,33 @@ def send_admin_appointment_cancelled_by_client_email(to_email: str, client_name:
         to_email,
         "Programare anulata de client - Salon Daniela",
         f"Programarea din {formatted} a fost anulata de catre {html.escape(client_name)}.",
+    )
+
+def build_email_verification_url(raw_token: str) -> str:
+    return f"{FRONTEND_URL}/verifica-email?token={quote(raw_token)}"
+
+def send_email_verification_email(to_email:str, client_name:str, verification_url: str):
+    safe_name = html.escape(client_name)
+    safe_url = html.escape(verification_url, quote=True)
+
+    return send_email(
+        to_email,
+        "Confirma adresa de email",
+        (
+            f"Buna {safe_name}! Confirma adresa de email accesand "
+            f'<a href="{safe_url}">acest link</a>. '
+            f"Linkul este valabil 24 de ore."
+        ),
+    )
+
+def send_password_change_email(to_email:str, client_name: str):
+    safe_name = html.escape(client_name)
+
+    return send_email(
+        to_email,
+        "Parola a fost schimbata - Salon Daniela",
+        (
+            f"Buna {safe_name}! Parola contului tau a fost schimbata."
+            "Daca nu ai facut tu aceasta modificare, contacteaza-ne imediat."
+        ),
     )

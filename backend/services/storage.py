@@ -4,7 +4,9 @@ import uuid
 import boto3
 from fastapi import HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-
+from io import BytesIO
+from PIL import Image, UnidentifiedImageError
+import warnings
 from backend.config.config import (
     CDN_BASE_URL,
     S3_ACCESS_KEY_ID,
@@ -20,10 +22,24 @@ ALLOWED_CONTENT_TYPES = {
     "image/webp": "webp",
 }
 
+
+CONTENT_TYPE_BY_EXT = {
+    ext : content_type 
+    for content_type, ext in ALLOWED_CONTENT_TYPES.items()
+    }
+    
+
+ALLOWED_FORMATS = {
+        "JPEG": "jpg",
+        "PNG": "png",
+        "WEBP": "webp"
+}
+
 MAX_FILE_SIZE = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
-
-def _validate_and_read(file: UploadFile) -> tuple[bytes, str]:
+def _validate_and_read(file: UploadFile) -> tuple[bytes, str, str]:
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=415, detail="Tip de fisier invalid")
 
@@ -31,11 +47,37 @@ def _validate_and_read(file: UploadFile) -> tuple[bytes, str]:
 
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail="Fisier prea mare")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", Image.DecompressionBombWarning)
 
-    ext = ALLOWED_CONTENT_TYPES[file.content_type]
+        try: 
+            image = Image.open(BytesIO(content))
+            image_format = image.format
+            image.verify()
+        except (UnidentifiedImageError,
+                OSError,
+                Image.DecompressionBombError,
+                Image.DecompressionBombWarning,):
+            raise HTTPException(status_code=415,
+                                detail="Fisierul nu este o imagine valida")from None
+        
+
+    if image_format not in ALLOWED_FORMATS:
+        raise HTTPException(status_code=415,
+                            detail="Format neacceptat")
+    
+    ext = ALLOWED_FORMATS[image_format]
+
+    if ALLOWED_CONTENT_TYPES[file.content_type] != ext:
+        raise HTTPException(
+            status_code=415,
+            detail="Continutul nu corespunde tipului declarat"
+        )
+
+    content_type = CONTENT_TYPE_BY_EXT[ext]
     filename = f"{uuid.uuid4()}.{ext}"
 
-    return content, filename
+    return content, filename, content_type
 
 
 def _s3_client():
@@ -48,7 +90,7 @@ def _s3_client():
 
 
 def upload_public_photo(file: UploadFile) -> dict:
-    content, filename = _validate_and_read(file)
+    content, filename, content_type = _validate_and_read(file)
     key = f"public/{filename}"
 
     if STORAGE_BACKEND == "local":
@@ -64,7 +106,7 @@ def upload_public_photo(file: UploadFile) -> dict:
         Bucket=S3_BUCKET_NAME,
         Key=key,
         Body=content,
-        ContentType=file.content_type,
+        ContentType=content_type,
     )
 
     return {
@@ -74,7 +116,7 @@ def upload_public_photo(file: UploadFile) -> dict:
 
 
 def upload_private_photo(file: UploadFile) -> str:
-    content, filename = _validate_and_read(file)
+    content, filename, content_type = _validate_and_read(file)
     key = f"private/{filename}"
 
     if STORAGE_BACKEND == "local":
@@ -87,7 +129,7 @@ def upload_private_photo(file: UploadFile) -> str:
         Bucket=S3_BUCKET_NAME,
         Key=key,
         Body=content,
-        ContentType=file.content_type,
+        ContentType=content_type,
     )
 
     return key

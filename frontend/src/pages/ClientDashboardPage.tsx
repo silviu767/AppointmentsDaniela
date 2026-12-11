@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { useAuth } from '../context/AuthContext'
@@ -12,12 +12,20 @@ import {
 } from '../api/client'
 import type { Appointment, Service } from '../types'
 import { ReviewModal } from '../components/client/ReviewModal'
+import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner'
+import { SessionErrorNotice } from '../components/SessionErrorNotice'
+import { useApiErrorHandler } from '../hooks/useApiErrorHandler'
 
 export function ClientDashboardPage() {
   const { user, token, loading: authLoading } = useAuth()
   const { lang, t, locale } = useLanguage()
   const c = t.client
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const apiError = useApiErrorHandler()
+  const [showBookingCreated, setShowBookingCreated] = useState(
+    () => searchParams.get('booking') === 'created',
+  )
 
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [servicesMap, setServicesMap] = useState<Record<number, Service>>({})
@@ -51,14 +59,15 @@ export function ClientDashboardPage() {
   }
 
   useEffect(() => {
-    if (!authLoading) {
-      if (!user) {
-        navigate('/autentificare', { replace: true })
-      } else if (user.role === 'admin') {
-        navigate('/admin', { replace: true })
-      }
+    if (authLoading) return
+    if (!token) {
+      navigate('/autentificare', { replace: true })
+      return
     }
-  }, [authLoading, user, navigate])
+    if (user?.role === 'admin') {
+      navigate('/admin', { replace: true })
+    }
+  }, [authLoading, token, user, navigate])
 
   const loadData = useCallback(async () => {
     if (!token) return
@@ -72,13 +81,13 @@ export function ClientDashboardPage() {
       setAppointments(apps)
     } catch (err: unknown) {
       setFeedback({
-        text: err instanceof Error ? err.message : 'Error',
+        text: apiError(err, 'Nu am putut încărca programările.'),
         type: 'err',
       })
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [token, apiError])
 
   useEffect(() => {
     if (token && user?.role !== 'admin') {
@@ -98,7 +107,7 @@ export function ClientDashboardPage() {
       loadData()
     } catch (err: unknown) {
       setFeedback({
-        text: err instanceof Error ? err.message : 'Error',
+        text: apiError(err, 'Nu am putut anula programarea.'),
         type: 'err',
       })
     }
@@ -131,7 +140,7 @@ export function ClientDashboardPage() {
       })
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error'
+      const msg = apiError(err, 'Nu am putut trimite recenzia.')
       if (msg.toLowerCase().includes('exista deja')) {
         setReviewedApps((prev) => ({ ...prev, [reviewAppId]: true }))
       }
@@ -141,7 +150,30 @@ export function ClientDashboardPage() {
     }
   }
 
-  if (authLoading || !user || user.role === 'admin') {
+  if (authLoading) {
+    return (
+      <div className="booking-page">
+        <Header />
+        <main className="pg-wrap">
+          <p className="loading-text">{c.loadingAccount}</p>
+        </main>
+      </div>
+    )
+  }
+
+  if (!user) {
+    return (
+      <div className="booking-page">
+        <Header />
+        <main className="pg-wrap" style={{ maxWidth: '720px' }}>
+          <SessionErrorNotice />
+        </main>
+        <Footer minimal />
+      </div>
+    )
+  }
+
+  if (user.role === 'admin') {
     return (
       <div className="booking-page">
         <Header />
@@ -170,7 +202,45 @@ export function ClientDashboardPage() {
           <p className="pg-sub">
             {user.email} {user.phone ? `· ${user.phone}` : ''}
           </p>
+          <div style={{ marginTop: '18px' }}>
+            <Link
+              to="/schimba-parola"
+              className="setup-btn"
+              style={{ textDecoration: 'none', display: 'inline-block' }}
+            >
+              {c.changePassword}
+            </Link>
+          </div>
         </div>
+
+        <UnverifiedEmailBanner />
+
+        <SessionErrorNotice />
+
+        {showBookingCreated && (
+          <div
+            style={{
+              background: 'var(--green-pale)',
+              border: '1px solid var(--green-border)',
+              color: 'var(--green)',
+              padding: '14px 20px',
+              borderRadius: '14px',
+              fontSize: '14px',
+              marginBottom: '24px',
+              fontWeight: 500,
+            }}
+          >
+            <p style={{ margin: 0 }}>{c.bookingPendingNotice}</p>
+            <button
+              type="button"
+              className="setup-btn"
+              onClick={() => setShowBookingCreated(false)}
+              style={{ marginTop: '10px' }}
+            >
+              OK
+            </button>
+          </div>
+        )}
 
         {feedback && (
           <div

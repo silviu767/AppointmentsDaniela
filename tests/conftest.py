@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from backend.main import app
 from backend.database import get_db, engine
-from backend.limiter import limiter
+from backend.limiter import limiter, user_limiter
 import jwt
 from argon2 import PasswordHasher
 from fastapi import Response
@@ -19,6 +19,7 @@ import uuid
 from decimal import Decimal
 
 limiter.enabled = False
+user_limiter = False
 ph = PasswordHasher()
 
 @pytest.fixture()
@@ -55,7 +56,7 @@ def fake_storage(monkeypatch):
 def _make_user(db_session, role="client"):
     user = User(email=f"{uuid.uuid4().hex[:8]}@test.com",
                 phone="069000000", first_name="T", last_name="T",
-                password_hash=ph.hash("Parola123!"), role=role)
+                password_hash=ph.hash("Parola123!"), role=role, email_verified = True,)
     db_session.add(user)
     db_session.commit()
     db_session.refresh(user)
@@ -63,7 +64,7 @@ def _make_user(db_session, role="client"):
 
 
 def _auth(user):
-    payload = {"sub": str(user.user_id), "role": user.role,
+    payload = {"sub": str(user.user_id), "role": user.role, "ver": user.auth_version,
                "exp": datetime.now(timezone.utc) + timedelta(hours=1)}
     return {"Authorization": f"Bearer {jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)}"}
 
