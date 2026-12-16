@@ -2,15 +2,18 @@ from datetime import timedelta, datetime
 from sqlalchemy import update
 import secrets
 import hashlib
+import hmac
 from sqlalchemy.orm import Session
 from backend.models.auth_tokens import AuthActionToken
-from backend.repositories.auth_tokens import invalidate_active_for_user, create_auth_action_token
+from backend.repositories.auth_tokens import invalidate_active_for_user, create_auth_action_token, get_active_email_code_for_user
+
 
 EMAIL_VERIFICATION = "email_verification"
 PASSWORD_RESET = "password_reset"
 
-EMAIL_VERIFICATION_TTL = timedelta(hours = 24)
+EMAIL_VERIFICATION_TTL = timedelta(minutes = 10)
 PASSWORD_RESET_TTL = timedelta(minutes = 30)
+EMAIL_CODE_MAX_ATTEMPTS = 5
 
 class InvalidActionToken(Exception):
     pass
@@ -69,3 +72,58 @@ def consume_token(db: Session, raw_token: str , purpose: str, now: datetime ) ->
         "user_id": row.user_id,
         "email": row.email,
     }
+
+def generate_email_code() ->str:
+    return "".join(secrets.choice("0123456789") for _ in range(6))
+
+def issue_email_code(db: Session, user_id:int, email:str, now: datetime) -> str:
+    code = generate_email_code()
+
+    expires_at = now + EMAIL_VERIFICATION_TTL
+
+    invalidate_active_for_user(
+        db=db,
+        user_id=user_id,
+        purpose=EMAIL_VERIFICATION,
+        now = now,
+    )
+    token = AuthActionToken(
+        user_id = user_id,
+        purpose = EMAIL_VERIFICATION,
+        token_hash = hash_token(code),
+        email = email,
+        expires_at = expires_at,
+
+    )
+
+    create_auth_action_token(db, token)
+    return code
+
+def verify_email_code(db:Session, user_id: int, code: str, now:datetime) -> str:
+    token = get_active_email_code_for_user(
+        db=db, 
+        user_id=user_id, 
+        purpose=EMAIL_VERIFICATION,
+        now= now,
+    )
+
+    if token is None:
+        return "invalid"
+
+    if token.failed_attempts >= EMAIL_CODE_MAX_ATTEMPTS:
+        return "too_many"
+
+    code_hash = hash_token(code)
+
+    if not hmac.compare_digest(token.token_hash, code_hash):
+        token.failed_attempts += 1
+        db.flush()
+
+        if token.failed_attempts >= EMAIL_CODE_MAX_ATTEMPTS:
+          return "too_many"
+
+        return "invalid"
+
+    token.used_at = now
+    db.flush()
+    return "ok" 

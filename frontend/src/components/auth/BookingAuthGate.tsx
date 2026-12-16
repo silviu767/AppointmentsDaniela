@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useBookingAuth } from '../../context/BookingAuthContext'
 import { useLanguage } from '../../context/LanguageContext'
+import { EmailVerificationCode } from './EmailVerificationCode'
 
 export function BookingAuthGate({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -36,14 +37,15 @@ export function BookingAuthGate({ children }: { children: ReactNode }) {
 
   if (!user.email_verified) {
     return (
-      <div className="pg-card" style={{ textAlign: 'center' }}>
-        <h2>{t.emailVerification.bannerText}</h2>
-        <p className="pg-card-sub">
-          {t.authPages.emailVerification.verifyBeforeBooking}
-        </p>
-      </div>
+      <div className="pg-card">
+        <EmailVerificationCode
+        email={user.email}
+        onVerified={() => undefined}
+        />
+        </div>
     )
   }
 
   return <>{children}</>
 }
+        

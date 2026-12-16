@@ -10,8 +10,8 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.database import get_db
 from backend.config.config import SECRET_KEY
-from backend.services.auth_tokens import EMAIL_VERIFICATION, EMAIL_VERIFICATION_TTL, InvalidActionToken, consume_token,  issue_token, invalidate_active_for_user
-from backend.services.email  import build_email_verification_url, send_email_verification_email, build_password_reset_url, send_password_reset_email, send_password_change_email
+from backend.services.auth_tokens import EMAIL_VERIFICATION, InvalidActionToken, consume_token,  issue_token, invalidate_active_for_user, issue_email_code,verify_email_code 
+from backend.services.email  import build_password_reset_url, send_password_reset_email, send_password_change_email, send_email_verification_code
 ph = PasswordHasher()
 from backend.services.auth_tokens import PASSWORD_RESET, PASSWORD_RESET_TTL
 DUMMY_PASSWORD_HASH = ph.hash("dummy=password-for-timing")
@@ -35,13 +35,11 @@ def register_user(db: Session, user_data: UserCreate):
     try:
         user_repository.create_user(db, new_user)
 
-        raw_token = issue_token(
+        code = issue_email_code(
             db=db,
             user_id=new_user.user_id,
             email = new_user.email,
-            purpose=EMAIL_VERIFICATION,
             now=datetime.now(timezone.utc),
-            ttl=EMAIL_VERIFICATION_TTL
         )
 
         db.commit()
@@ -49,11 +47,10 @@ def register_user(db: Session, user_data: UserCreate):
     except Exception:
         db.rollback()
         raise
-    verification_url = build_email_verification_url(raw_token)
-    send_email_verification_email(
+    send_email_verification_code(
         to_email=new_user.email,
         client_name=new_user.first_name,
-        verification_url=verification_url,
+        code=code,
     )
     return new_user
 
@@ -164,39 +161,36 @@ def get_optional_current_user(
     )
     return user
 
-def verify_user_email(db: Session, raw_token: str, now: datetime):
-    try:
-        token_data = consume_token(
-            db=db,
-            raw_token=raw_token,
-            purpose=EMAIL_VERIFICATION,
-            now=now,
+def verify_user_email(db: Session, current_user: User, code:str , now: datetime):
+
+   if current_user.email_verified:
+    return current_user
+   
+   status = verify_email_code(
+    db=db,
+    user_id=current_user.user_id,
+    code=code,
+    now=now,
+)
+   if status == "too_many":
+        db.commit()
+        raise HTTPException(
+            status_code=429,
+            detail="Prea multe încercări. Solicită un cod nou.",
         )
 
-    except InvalidActionToken:
+    
+   if status != "ok":
+        db.commit()
         raise HTTPException(
             status_code=400,
-            detail="Link invalid sau expirat",
+            detail="Cod invalid sau expirat",
         )
 
-    user = user_repository.get_user_by_id(db, token_data["user_id"])
-
-    if user is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Link invalid sau expirat",
-        )
-
-    if user.email != token_data["email"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Link invalid sau expirat",
-        )
-
-    user.email_verified = True
-    db.commit()
-
-    return user
+   current_user.email_verified = True
+   db.commit()
+   db.refresh(current_user)
+   return current_user
 
 def resend_verification_email(db:Session, current_user: User):
     if current_user.email_verified is True:
@@ -205,24 +199,21 @@ def resend_verification_email(db:Session, current_user: User):
     now = datetime.now(timezone.utc)
 
     try:
-        raw_token = issue_token(
+        code = issue_email_code(
             db = db,
             user_id = current_user.user_id,
             email = current_user.email,
-            purpose=EMAIL_VERIFICATION,
-            now = now ,
-            ttl = EMAIL_VERIFICATION_TTL,
-        )
+            now = now ,)
+        
         db.commit()
     except Exception:
         db.rollback()
         raise
 
-    verification_url = build_email_verification_url(raw_token)
-    send_email_verification_email(
+    send_email_verification_code(
             to_email=current_user.email,
             client_name=current_user.first_name,
-            verification_url=verification_url,
+            code = code,
         )
     return current_user
 
@@ -318,5 +309,4 @@ def change_password(db: Session, user: User, current_password: str, new_password
         client_name=user.first_name,
     )
 
-    return user
     return user

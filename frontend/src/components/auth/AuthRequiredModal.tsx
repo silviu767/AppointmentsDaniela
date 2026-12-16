@@ -4,12 +4,13 @@ import { useAuth } from '../../context/AuthContext'
 import { useBookingAuth } from '../../context/BookingAuthContext'
 import { useLanguage } from '../../context/LanguageContext'
 import { getApiErrorMessage } from '../../api/client'
+import { EmailVerificationCode } from './EmailVerificationCode'
 
 type AuthMode = 'login' | 'register'
 
 export function AuthRequiredModal() {
   const { isAuthModalOpen, closeAuthModal, completeBookingAuth } = useBookingAuth()
-  const { login, register } = useAuth()
+  const { user, login, register } = useAuth()
   const { t } = useLanguage()
   const a = t.auth
 
@@ -58,7 +59,6 @@ export function AuthRequiredModal() {
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-
       return a.emailInvalid
     }
 
@@ -74,7 +74,8 @@ export function AuthRequiredModal() {
 
     return null
   }
-      const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
 
@@ -88,18 +89,24 @@ export function AuthRequiredModal() {
 
     try {
       if (mode === 'login') {
-        await login(email.trim(), password)
-      } else {
-        await register({
-          email: email.trim(),
-          password,
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          phone: phone.trim() || undefined,
-        })
+        const loggedInUser = await login(email.trim(), password)
+
+        if (loggedInUser.email_verified) {
+          completeBookingAuth()
+        }
+
+        return
       }
 
-      completeBookingAuth()
+      await register({
+        email: email.trim(),
+        password,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        phone: phone.trim() || undefined,
+      })
+
+
     } catch (err: unknown) {
       setError(
         getApiErrorMessage(
@@ -113,7 +120,8 @@ export function AuthRequiredModal() {
       setLoading(false)
     }
   }
-    return (
+
+  return (
     <div
       className="auth-modal-overlay"
       role="presentation"
@@ -144,123 +152,143 @@ export function AuthRequiredModal() {
           {a.modalSubtitle}
         </p>
 
-        <div className="auth-modal-tabs">
-          <button
-            type="button"
-            className={mode === 'login' ? 'active' : ''}
-            onClick={() => switchMode('login')}
-          >
-            {a.loginTab}
-          </button>
-          <button
-            type="button"
-            className={mode === 'register' ? 'active' : ''}
-            onClick={() => switchMode('register')}
-          >
-            {a.registerTab}
-          </button>
-        </div>
+        {user && !user.email_verified ? (
+          <EmailVerificationCode
+            email={user.email}
+            onVerified={() => {
+              completeBookingAuth()
+            }}
+          />
+        ) : (
+          <>
+            <div className="auth-modal-tabs">
+              <button
+                type="button"
+                className={mode === 'login' ? 'active' : ''}
+                onClick={() => switchMode('login')}
+              >
+                {a.loginTab}
+              </button>
+              <button
+                type="button"
+                className={mode === 'register' ? 'active' : ''}
+                onClick={() => switchMode('register')}
+              >
+                {a.registerTab}
+              </button>
+            </div>
 
-        {error && (
-          <div className="auth-modal-error" role="alert">
-            {error}
-          </div>
-        )}
+            {error && (
+              <div className="auth-modal-error" role="alert">
+                {error}
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit}>
+              {mode === 'register' && (
+                <>
+                  <div className="auth-modal-grid">
+                    <div className="form-camp">
+                      <label htmlFor="auth-first-name">
+                        {a.firstNameLabel}
+                      </label>
+                      <input
+                        id="auth-first-name"
+                        type="text"
+                        autoComplete="given-name"
+                        value={firstName}
+                        onChange={(event) => setFirstName(event.target.value)}
+                        placeholder={t.booking.firstNamePlaceholder}
+                        required
+                      />
+                    </div>
 
-                      {mode === 'register' && (
-            <>
-              <div className="auth-modal-grid">
-                <div className="form-camp">
-                  <label htmlFor="auth-first-name">{a.firstNameLabel}</label>
-                  <input
-                    id="auth-first-name"
-                    type="text"
-                    autoComplete="given-name"
-                    value={firstName}
-                    onChange={(event) => setFirstName(event.target.value)}
-                    placeholder={t.booking.firstNamePlaceholder}
-                    required
-                  />
-                </div>
+                    <div className="form-camp">
+                      <label htmlFor="auth-last-name">
+                        {a.lastNameLabel}
+                      </label>
+                      <input
+                        id="auth-last-name"
+                        type="text"
+                        autoComplete="family-name"
+                        value={lastName}
+                        onChange={(event) => setLastName(event.target.value)}
+                        placeholder={t.booking.lastNamePlaceholder}
+                        required
+                      />
+                    </div>
+                  </div>
 
-                <div className="form-camp">
-                  <label htmlFor="auth-last-name">{a.lastNameLabel}</label>
-                  <input
-                    id="auth-last-name"
-                    type="text"
-                    autoComplete="family-name"
-                    value={lastName}
-                    onChange={(event) => setLastName(event.target.value)}
-                    placeholder={t.booking.lastNamePlaceholder}
-                    required
-                  />
-                </div>
+                  <div className="form-camp">
+                    <label htmlFor="auth-phone">{a.phoneLabel}</label>
+                    <input
+                      id="auth-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      placeholder={t.booking.phonePlaceholder}
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="form-camp">
+                <label htmlFor="auth-email">{a.emailLabel}</label>
+                <input
+                  ref={emailInputRef}
+                  id="auth-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder={t.booking.emailPlaceholder}
+                  required
+                />
               </div>
 
               <div className="form-camp">
-                <label htmlFor="auth-phone">{a.phoneLabel}</label>
+                <label htmlFor="auth-password">
+                  {a.passwordLabel}{' '}
+                  {mode === 'register' ? a.min8Chars : ''}
+                </label>
                 <input
-                  id="auth-phone"
-                  type="tel"
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder={t.booking.phonePlaceholder}
+                  id="auth-password"
+                  type="password"
+                  autoComplete={
+                    mode === 'login' ? 'current-password' : 'new-password'
+                  }
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="••••••••"
+                  minLength={mode === 'register' ? 8 : 1}
+                  required
                 />
               </div>
-            </>
-          )}
 
-          <div className="form-camp">
-            <label htmlFor="auth-email">{a.emailLabel}</label>
-            <input
-              ref={emailInputRef}
-              id="auth-email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder={t.booking.emailPlaceholder}
-              required
-            />
-          </div>
+              {mode === 'login' && (
+                <div className="auth-modal-forgot">
+                  <Link to="/parola-uitata" onClick={closeAuthModal}>
+                    {a.forgotPassword}
+                  </Link>
+                </div>
+              )}
 
-          <div className="form-camp">
-            <label htmlFor="auth-password">
-              {a.passwordLabel} {mode === 'register' ? a.min8Chars : ''}
-            </label>
-            <input
-              id="auth-password"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="••••••••"
-              minLength={mode === 'register' ? 8 : 1}
-              required
-            />
-          </div>
-
-          {mode === 'login' && (
-            <div className="auth-modal-forgot">
-              <Link to="/parola-uitata" onClick={closeAuthModal}>
-                {a.forgotPassword}
-              </Link>
-            </div>
-          )}
-
-          <button type="submit" className="btn-confirma" disabled={loading}>
-            {loading
-              ? a.processing
-              : mode === 'login'
-                ? a.loginSubmit
-                : a.registerSubmit}
-          </button>
-        </form>
+              <button
+                type="submit"
+                className="btn-confirma"
+                disabled={loading}
+              >
+                {loading
+                  ? a.processing
+                  : mode === 'login'
+                    ? a.loginSubmit
+                    : a.registerSubmit}
+              </button>
+            </form>
+          </>
+        )}
       </div>
     </div>
   )
 }
-

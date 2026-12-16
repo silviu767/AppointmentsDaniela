@@ -59,10 +59,11 @@ def get_me(current_user = Depends(users_service.get_current_user)):
 @router.post("/email/verify", response_model=UserOut)
 @limiter.limit("10/hour")
 
-def verify_email(request: Request, response: Response, payload: EmailVerificationRequest, db: Session = Depends(get_db)):
+def verify_email(request: Request, response: Response, payload: EmailVerificationRequest, db: Session = Depends(get_db), current_user: User = Depends(users_service.get_current_user)):
     return users_service.verify_user_email(
         db=db,
-        raw_token=payload.token,
+        current_user=current_user,
+        code=payload.code,
         now=datetime.now(timezone.utc)
     )
 

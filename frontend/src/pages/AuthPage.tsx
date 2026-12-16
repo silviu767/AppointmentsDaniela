@@ -5,6 +5,8 @@ import { Footer } from '../components/Footer'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { getApiErrorMessage } from '../api/client'
+import { EmailVerificationCode } from '../components/auth/EmailVerificationCode'
+import type { User } from '../types'
 
 export function AuthPage() {
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -22,7 +24,7 @@ export function AuthPage() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user?.email_verified) {
       if (user.role === 'admin') {
         navigate('/admin', { replace: true })
       } else {
@@ -31,6 +33,14 @@ export function AuthPage() {
     }
   }, [authLoading, user, navigate])
 
+  const redirectAfterAuth = (authencticatedUser: User) => {
+    if (authencticatedUser.role === 'admin') {
+      navigate('/admin', {replace: true})
+    }else {
+      navigate('/contul-meu', {replace: true})
+    }
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
@@ -38,37 +48,36 @@ export function AuthPage() {
     try {
       if (mode === 'login') {
         const u = await login(email.trim(), password)
-        if (u.role === 'admin') {
-          navigate('/admin', { replace: true })
-        } else {
-          navigate('/contul-meu', { replace: true })
+
+        if(u.email_verified) {
+          redirectAfterAuth(u)
         }
-      } else {
-        if (!firstName.trim() || !lastName.trim()) {
-          throw new Error(a.errName)
-        }
-        if (password.length < 8) {
-          throw new Error(a.errPass)
-        }
-        const u = await register({
-          email: email.trim(),
-          password,
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          phone: phone.trim() || undefined,
-        })
-        if (u.role === 'admin') {
-          navigate('/admin', { replace: true })
-        } else {
-          navigate('/contul-meu', { replace: true })
-        }
+
+        return 
       }
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, 'Autentificarea a eșuat. Încearcă din nou.'))
-    } finally {
-      setLoading(false)
-    }
+
+      if (!firstName.trim() || !lastName.trim()) {
+        throw new Error(a.errName)
+      }
+
+      if(password.length < 8){
+        throw new Error(a.errPass)
+      }
+
+      await register({
+        email: email.trim(),
+        password,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        phone: phone.trim() || undefined,
+    })
+  } catch(err:unknown){
+    setError(getApiErrorMessage(err, 'Autentificarea a esuat, Incearca din nou.'))
+  }finally{
+    setLoading(false)
   }
+}
+
 
   return (
     <div className="booking-page">
@@ -99,7 +108,14 @@ export function AuthPage() {
         </div>
 
         <div className="pg-card">
-          <div
+          {user && !user.email_verified ? (
+            <EmailVerificationCode
+          email={user.email}
+        onVerified={redirectAfterAuth}
+      />
+    ):(
+      <>
+  <div
             style={{
               display: 'flex',
               gap: '8px',
@@ -247,6 +263,9 @@ export function AuthPage() {
               {loading ? a.processing : mode === 'login' ? 'Log In' : 'Sign Up'}
             </button>
           </form>
+      </>
+    )}
+          
         </div>
       </main>
 

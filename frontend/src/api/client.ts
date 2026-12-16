@@ -162,13 +162,23 @@ export async function getCurrentUser(token: string): Promise<User> {
   })
   return handleResponse<User>(res, 'Sesiune expirată')
 }
-export async function verifyEmail(token: string): Promise<User> {
-  const res = await fetch(`${API_BASE_URL}/users/email/verify`, {
+export async function verifyEmailCode(
+  token: string,
+  code: string, 
+): Promise<User> {
+  const res = await fetch(`${API_BASE_URL}/users/email/verify`,{
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
-  })
-  return handleResponse<User>(res, 'Nu am putut confirma adresa de email')
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({code}),
+  }
+  )
+  return handleResponse<User>(
+    res, 
+    'Nu am putut confirma adresa de email',
+  )
 }
 
 export async function resendVerificationEmail(token: string): Promise<User> {
