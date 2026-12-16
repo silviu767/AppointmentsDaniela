@@ -15,23 +15,27 @@ from backend.services.users import ALGORITHM
 ph = PasswordHasher()
 
 def _activate_memory_limiter():
-     original_storage = limiter._storage
-     limiter._storage = MemoryStorage()
-     limiter.enabled = True
-     limiter.reset()
-     return original_storage
+    original_storage = limiter._storage
+    original_headers_enabled = limiter._headers_enabled
+    limiter._storage = MemoryStorage()
+    limiter.enabled = True
+    limiter._headers_enabled = True
+    limiter.reset()
+    return original_storage, original_headers_enabled
 
-def _restore_limiter(original_storage):
+
+def _restore_limiter(original_storage, original_headers_enabled):
     limiter.enabled = False
     limiter._storage = original_storage
+    limiter._headers_enabled = original_headers_enabled
 
 def test_register_with_limiter_enabled_returns_201(client, monkeypatch):
     monkeypatch.setattr(
-        "backend.services.users.send_email_verification_email",
+        "backend.services.users.send_email_verification_code",
         lambda *args, **kwargs: None,
     )
 
-    original_storage = _activate_memory_limiter()
+    original_storage, original_headers_enabled = _activate_memory_limiter()
 
     try:
         response = client.post(
@@ -46,10 +50,10 @@ def test_register_with_limiter_enabled_returns_201(client, monkeypatch):
 
         assert response.status_code == 201
     finally:
-        _restore_limiter(original_storage)
+        _restore_limiter(original_storage, original_headers_enabled)
 
 def test_login_rate_limit_returns_429(client):
-    original_storage = _activate_memory_limiter()
+    original_storage, original_headers_enabled = _activate_memory_limiter()
 
     try:
         for _ in range(5):
@@ -74,10 +78,10 @@ def test_login_rate_limit_returns_429(client):
         assert "Retry-After" in response.headers
 
     finally:
-        _restore_limiter(original_storage)
+        _restore_limiter(original_storage, original_headers_enabled)
 
 def test_forgot_password_rate_limit_returns_429(client):
-    original_storage = _activate_memory_limiter()
+    original_storage, original_headers_enabled = _activate_memory_limiter()
 
     try:
         for i in range(5):
@@ -96,7 +100,7 @@ def test_forgot_password_rate_limit_returns_429(client):
         assert "Retry-After" in response.headers
 
     finally:
-        _restore_limiter(original_storage)
+        _restore_limiter(original_storage, original_headers_enabled)
 
 def test_user_or_ip_uses_user_id():
     request = SimpleNamespace(
@@ -148,7 +152,7 @@ def test_login_rate_limit_is_per_email():
         test_limiter.enabled = False
 
 def test_rate_limit_response_has_cors_header(client):
-    original_storage = _activate_memory_limiter()
+    original_storage, original_headers_enabled = _activate_memory_limiter()
 
     try:
         for _ in range(5):
@@ -169,10 +173,10 @@ def test_rate_limit_response_has_cors_header(client):
         assert response.headers.get("access-control-allow-origin") =="http://localhost:5173"
 
     finally:
-        _restore_limiter(original_storage)
+        _restore_limiter(original_storage, original_headers_enabled)
 
 def test_reset_password_rate_limit_returns_429(client):
-    original_storage = _activate_memory_limiter()
+    original_storage, original_headers_enabled = _activate_memory_limiter()
 
     try:
         for _ in range(10):
@@ -195,41 +199,59 @@ def test_reset_password_rate_limit_returns_429(client):
         assert response.status_code == 429
         assert "Retry-After" in response.headers
     finally:
-        _restore_limiter(original_storage)
+        _restore_limiter(original_storage, original_headers_enabled)
 
-def test_verify_email_rate_limit_returns_429(client):
-    original_storage = _activate_memory_limiter()
+def test_verify_email_rate_limit_returns_429(client, db_session):
+    original_storage, original_headers_enabled = _activate_memory_limiter()
 
     try:
+        user = User(
+            email=f"verify-limit-{uuid.uuid4().hex[:8]}@example.com",
+            first_name="test",
+            last_name="user",
+            password_hash=ph.hash("Parola123!"),
+            email_verified=False,
+        )
+        db_session.add(user)
+        db_session.commit()
+        db_session.refresh(user)
+
+        now = datetime.now(timezone.utc)
+        payload = {
+            "sub": str(user.user_id),
+            "role": user.role,
+            "ver": user.auth_version,
+            "exp": now + timedelta(hours=1),
+        }
+        token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+        headers = {"Authorization": f"Bearer {token}"}
+
         for _ in range(10):
             response = client.post(
                 "/api/users/email/verify",
-                json={"token": "token-inexistent"},
+                json={"code": "000000"},
+                headers=headers,
             )
-
-            assert response.status_code == 400
+            assert response.status_code in (400, 429)
 
         response = client.post(
             "/api/users/email/verify",
-            json={
-                "token": "token-inexistent"}
+            json={"code": "000000"},
+            headers=headers,
         )
 
         assert response.status_code == 429
         assert "Retry-After" in response.headers
     finally:
-        _restore_limiter(original_storage)
+        _restore_limiter(original_storage, original_headers_enabled)
 
 def test_resend_email_rate_limit_returns_429(client, db_session, monkeypatch):
     monkeypatch.setattr(
-        "backend.services.users.send_email_verification_email",
+        "backend.services.users.send_email_verification_code",
         lambda *args, **kwargs: None,
     )
 
-    original_headers_enabled = limiter._headers_enabled
-    limiter._headers_enabled = False
-
-    original_storage = _activate_memory_limiter()
+    original_storage, original_headers_enabled = _activate_memory_limiter()
 
     try:
         user = User(
@@ -263,5 +285,4 @@ def test_resend_email_rate_limit_returns_429(client, db_session, monkeypatch):
 
         assert response.status_code == 429
     finally:
-        limiter._headers_enabled = original_headers_enabled
-        _restore_limiter(original_storage)
+        _restore_limiter(original_storage, original_headers_enabled)

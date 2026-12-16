@@ -7,7 +7,6 @@ import { AuthPage } from './pages/AuthPage'
 import { ClientDashboardPage } from './pages/ClientDashboardPage'
 import { AdminPage } from './pages/AdminPage'
 import { PrivacyPage } from './pages/PrivacyPage'
-import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
@@ -26,7 +25,6 @@ export function App() {
             <Route path="/contul-meu" element={<ClientDashboardPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="/verifica-email" element={<VerifyEmailPage />} />
             <Route path="/resetare-parola" element={<ResetPasswordPage />} />
             <Route path="/parola-uitata" element={<ForgotPasswordPage />} />
             <Route path="/schimba-parola" element={<ChangePasswordPage />} />

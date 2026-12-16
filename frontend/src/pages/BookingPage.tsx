@@ -12,7 +12,6 @@ import { StepServiceSelect } from '../components/booking/StepServiceSelect'
 import { StepDateAndSlot } from '../components/booking/StepDateAndSlot'
 import { StepClientDetails } from '../components/booking/StepClientDetails'
 import { StepBookingSuccess } from '../components/booking/StepBookingSuccess'
-import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner'
 import { SessionErrorNotice } from '../components/SessionErrorNotice'
 import { BookingAuthGate } from '../components/auth/BookingAuthGate'
 
@@ -335,9 +334,15 @@ export function BookingPage() {
           <p className="pg-sub">{b.subtitle}</p>
         </div>
 
-        <UnverifiedEmailBanner
-          notice={verificationMessage || draftMessage || undefined}
-        />
+        {(verificationMessage || draftMessage) && (
+          <div
+          className='pg-card'
+          role='status'
+          style={{marginBottom:' 16px'}}
+          >
+            {verificationMessage || draftMessage}
+          </div>
+        )}
 
         <SessionErrorNotice />
 

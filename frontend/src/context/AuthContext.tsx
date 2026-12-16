@@ -14,7 +14,10 @@ import {
   getCurrentUser,
   loginUser,
   registerUser,
+  verifyEmailCode,
+  resendVerificationEmail,
 } from '../api/client'
+
 
 interface AuthContextType {
   user: User | null
@@ -33,6 +36,8 @@ interface AuthContextType {
   refreshUser: () => Promise<void>
   handleAuthError: (error: unknown) => boolean
   setSessionToken: (token: string) => void
+  confirmEmail: (code:string) => Promise<User>
+  resendEmailCode: () => Promise<User>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -44,7 +49,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState<boolean>(!!localStorage.getItem(TOKEN_KEY))
   const [sessionError, setSessionError] = useState<string | null>(null)
+  const confirmEmail = async (code: string): Promise<User> => {
+    const activeToken = localStorage.getItem(TOKEN_KEY)
 
+    if (!activeToken) {
+      throw Error('Sesiunea a expirat. Autentifica-te din nou. ')
+    }
+    const verifiedUser = await verifyEmailCode(activeToken, code)
+    setUser(verifiedUser)
+    setSessionError(null)
+    return verifiedUser
+  }
+
+  const resendEmailCode = async (): Promise<User> => {
+    const activeToken = localStorage.getItem(TOKEN_KEY)
+
+    if(!activeToken) {
+      throw Error('Sesiunea a expirat. Autentifica-te din nou.')
+    }
+    const updateUser = await resendVerificationEmail(activeToken)
+    setUser(updateUser)
+    return updateUser
+  }
+
+
+  
   useEffect(() => {
     let cancelled = false
 
@@ -179,6 +208,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshUser,
         handleAuthError,
         setSessionToken,
+        confirmEmail,
+        resendEmailCode,
       }}
     >
       {children}

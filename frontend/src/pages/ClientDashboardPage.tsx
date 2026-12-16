@@ -12,7 +12,6 @@ import {
 } from '../api/client'
 import type { Appointment, Service } from '../types'
 import { ReviewModal } from '../components/client/ReviewModal'
-import { UnverifiedEmailBanner } from '../components/UnverifiedEmailBanner'
 import { SessionErrorNotice } from '../components/SessionErrorNotice'
 import { useApiErrorHandler } from '../hooks/useApiErrorHandler'
 
@@ -62,6 +61,10 @@ export function ClientDashboardPage() {
     if (authLoading) return
     if (!token) {
       navigate('/autentificare', { replace: true })
+      return
+    }
+    if (user && !user.email_verified) {
+      navigate('/autentificare', {replace: true})
       return
     }
     if (user?.role === 'admin') {
@@ -212,9 +215,6 @@ export function ClientDashboardPage() {
             </Link>
           </div>
         </div>
-
-        <UnverifiedEmailBanner />
-
         <SessionErrorNotice />
 
         {showBookingCreated && (

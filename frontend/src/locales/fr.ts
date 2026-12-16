@@ -178,8 +178,27 @@ export const fr = {
     firstNameLabel: 'Prénom',
     lastNameLabel: 'Nom',
     phoneLabel: 'Téléphone (optionnel)',
+    emailCode: {
+  title: 'Vérification de l’adresse e-mail',
+  subtitle: 'Un code de vérification a été envoyé à :',
+  sentTo: 'Le code est valable pendant 10 minutes.',
+  codeLabel: 'Code de vérification',
+  codePlaceholder: 'Saisissez le code à 6 chiffres',
+  submit: 'Vérifier l’adresse e-mail',
+  submitting: 'Vérification...',
+  resend: 'Renvoyer le code',
+  resending: 'Renvoi...',
+  resendIn: 'Un nouveau code peut être demandé dans {seconds} secondes.',
+  resendSuccess: 'Un nouveau code de vérification a été envoyé.',
+  success: 'Votre adresse e-mail a été vérifiée avec succès.',
+  invalidCode: 'Code de vérification invalide. Vérifiez le code et réessayez.',
+  expiredCode: 'Le code a expiré ou n’est plus valide. Demandez un nouveau code.',
+  tooManyAttempts: 'Le nombre maximal de tentatives a été atteint. Demandez un nouveau code.',
+  genericError: 'La vérification n’a pas pu être finalisée. Réessayez.',
+},
 
   },
+  
   emailVerification: {
     bannerText: 'Votre adresse e-mail n’est pas confirmée. Confirmez-la pour prendre rendez-vous et laisser des avis.',
     resendButton: 'Renvoyer l’e-mail',

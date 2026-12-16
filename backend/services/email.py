@@ -122,22 +122,6 @@ def send_admin_appointment_cancelled_by_client_email(to_email: str, client_name:
         f"Programarea din {formatted} a fost anulata de catre {html.escape(client_name)}.",
     )
 
-def build_email_verification_url(raw_token: str) -> str:
-    return f"{FRONTEND_URL}/verifica-email?token={quote(raw_token)}"
-
-def send_email_verification_email(to_email:str, client_name:str, verification_url: str):
-    safe_name = html.escape(client_name)
-    safe_url = html.escape(verification_url, quote=True)
-
-    return send_email(
-        to_email,
-        "Confirma adresa de email",
-        (
-            f"Buna {safe_name}! Confirma adresa de email accesand "
-            f'<a href="{safe_url}">acest link</a>. '
-            f"Linkul este valabil 24 de ore."
-        ),
-    )
 
 def send_password_change_email(to_email:str, client_name: str):
     safe_name = html.escape(client_name)
@@ -148,5 +132,18 @@ def send_password_change_email(to_email:str, client_name: str):
         (
             f"Buna {safe_name}! Parola contului tau a fost schimbata."
             "Daca nu ai facut tu aceasta modificare, contacteaza-ne imediat."
+        ),
+    )
+
+def send_email_verification_code(to_email:str, client_name:str, code: str, ):
+    safe_name = html.escape(client_name)
+
+    return send_email(
+        to_email,
+        "Codul de confirmare",
+        (
+            f"Buna {safe_name}! Codul tau de confirmare este: "
+            f"<strong>{code}</strong>. "
+            "Codul este valid 10 minute." 
         ),
     )
