@@ -8,8 +8,8 @@ export function Footer({ minimal = false }: { minimal?: boolean }) {
 
   if (minimal) {
     return (
-      <footer id="contact" style={{ padding: '28px 60px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-        <div className="footer-bottom" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+           <footer id="contact" className="footer-minimal">
+        <div className="footer-bottom">
           <p>© 2026 Daniela's Nails. {t.footer.rights}</p>
           <Link to="/" className="footer-cta">
             {t.footer.backHome}

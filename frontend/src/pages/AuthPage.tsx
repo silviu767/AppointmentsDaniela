@@ -83,31 +83,52 @@ export function AuthPage() {
     <div className="booking-page">
       <Header />
 
-      <main className="pg-wrap" style={{ maxWidth: '520px' }}>
-        <div className="pg-hero">
-          <div className="pg-eyebrow">
-            <span className="eyebrow-line"></span>
-            <span>{a.eyebrow}</span>
-          </div>
-          <h1 className="pg-titlu">
-            {mode === 'login' ? (
-              <>
-                {a.welcomeBack1}
-                <br />
-                <em>{a.welcomeBack2}</em>
-              </>
-            ) : (
-              <>
-                {a.createAccount1}
-                <br />
-                <em>{a.createAccount2}</em>
-              </>
-            )}
-          </h1>
-          <p className="pg-sub">{a.subtitle}</p>
-        </div>
+            <main
+        className={`pg-wrap ${
+          user && !user.email_verified ? 'verification-page-main' : ''
+        }`}
+        style={{ maxWidth: '520px' }}
+      >
 
-        <div className="pg-card">
+               {!(user && !user.email_verified) && (
+          <div className="pg-hero">
+            <div className="pg-eyebrow">
+              <span className="eyebrow-line"></span>
+              <span>{a.eyebrow}</span>
+            </div>
+            <h1 className="pg-titlu">
+              {mode === 'login' ? (
+                <>
+                  {a.welcomeBack1}
+                  <br />
+                  <em>{a.welcomeBack2}</em>
+                </>
+              ) : (
+                <>
+                  {a.createAccount1}
+                  <br />
+                  <em>{a.createAccount2}</em>
+                </>
+              )}
+            </h1>
+            <p className="pg-sub">{a.subtitle}</p>
+          </div>
+        )}
+
+
+                <div
+          className="pg-card"
+          style={
+            user && !user.email_verified
+              ? {
+                  background: 'transparent',
+                  border: 'none',
+                  boxShadow: 'none',
+                  padding: 0,
+                }
+              : undefined
+          }
+        >
           {user && !user.email_verified ? (
             <EmailVerificationCode
           email={user.email}

@@ -195,6 +195,10 @@ export const ro = {
   expiredCode: 'Codul a expirat sau nu mai este valid. Solicitați un cod nou.',
   tooManyAttempts: 'Numărul maxim de încercări a fost atins. Solicitați un cod nou.',
   genericError: 'Verificarea nu a putut fi finalizată. Încercați din nou.',
+  enterCodeTitle: 'Introdu codul',
+  sentToLabel: 'Trimis către',
+  confirm: 'Confirmă',
+
 },
 
   },
