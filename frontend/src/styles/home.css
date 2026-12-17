@@ -600,3 +600,14 @@ footer {
 }
 
 .footer-cta:hover { color: white; }
+
+.footer-minimal {
+  padding: 22px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.footer-minimal .footer-bottom {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}

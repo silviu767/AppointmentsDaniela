@@ -196,6 +196,10 @@ export const en = {
   expiredCode: 'The code has expired or is no longer valid. Please request a new code.',
   tooManyAttempts: 'The maximum number of attempts has been reached. Please request a new code.',
   genericError: 'Verification could not be completed. Please try again.',
+  enterCodeTitle: 'Enter the code',
+  sentToLabel: 'Sent to',
+  confirm: 'Confirm',
+
 },
 
   },
